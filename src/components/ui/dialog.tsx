@@ -28,3 +28,28 @@ export function Dialog({ open, onClose, title, children, footer, width = "max-w-
     document.body,
   );
 }
+
+/** Small centred confirmation: icon, title, message and two full-width buttons. */
+export function ConfirmDialog({ open, onClose, onConfirm, icon, title, message, confirmLabel = "Confirm", busy }: { open: boolean; onClose: () => void; onConfirm: () => void; icon?: ReactNode; title: ReactNode; message?: ReactNode; confirmLabel?: string; busy?: boolean }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+  if (!open) return null;
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="alertdialog" aria-modal className="ma-pop w-full max-w-[320px] rounded-xl border bg-panel p-5 text-center shadow-2xl">
+        {icon && <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-accent">{icon}</div>}
+        <h2 className="text-[15px] font-semibold">{title}</h2>
+        {message && <p className="mt-1 text-[12.5px] leading-relaxed text-fg-muted">{message}</p>}
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <button onClick={onClose} className="h-8 rounded-md border bg-panel text-[13px] font-medium hover:bg-bg-muted">Cancel</button>
+          <button autoFocus disabled={busy} onClick={onConfirm} className="h-8 rounded-md bg-accent text-[13px] font-medium text-accent-fg hover:bg-accent-hover disabled:opacity-60">{confirmLabel}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

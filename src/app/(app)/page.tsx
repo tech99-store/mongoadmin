@@ -1,73 +1,89 @@
 "use client";
 import Link from "next/link";
-import { Plus, Server } from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowRight, Braces, Clock, Plus, Server, ShieldCheck, Users } from "lucide-react";
 import { useMe } from "@/features/shell/use-me";
-import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/misc";
+import { LeafMark } from "@/components/brand-mark";
 import { colorOf } from "@/features/sidebar/connection-colors";
+import { cn } from "@/lib/utils";
 
-/** Welcome screen (Compass-style), with our own artwork. */
+const ENV_TONE: Record<string, string> = {
+  production: "bg-danger-soft text-danger",
+  staging: "bg-[color-mix(in_srgb,#d97706_14%,var(--panel))] text-[#b45309] dark:text-[#fbbf24]",
+  development: "bg-accent-soft text-accent",
+};
+
+/** Welcome screen: centred hero, connection list and quick links. */
 export default function Welcome() {
   const me = useMe();
   const isAdmin = !!me.data?.user.isAdmin;
   const conns = me.data?.connections ?? [];
+
   return (
-    <div className="scrollbar-thin flex flex-1 items-center justify-center overflow-auto p-8">
-      <div className="flex max-w-4xl flex-col items-center gap-12 md:flex-row">
-        <Artwork />
-        <div className="max-w-md">
-          <h1 className="text-[28px] font-semibold tracking-tight">Welcome to MongoAdmin</h1>
-          <p className="mt-1 text-[14px] text-fg-muted">
-            {conns.length ? "Pick a connection to start exploring your data." : isAdmin ? "To get started, add a connection to a MongoDB server." : "You don't have access to any connection yet. Ask an admin to give you access."}
-          </p>
-          {isAdmin && (
-            <Link href="/admin/connections?new=1">
-              <Button variant="primary" size="md" className="mt-5 h-10 px-4 text-[14px]"><Plus className="h-4 w-4" />Add new connection</Button>
-            </Link>
-          )}
-          {me.isLoading && <Spinner className="mt-5" />}
-          {conns.length > 0 && (
-            <div className="mt-6 overflow-hidden rounded-lg border bg-panel">
-              <p className="border-b bg-bg-subtle px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-fg-muted">Your connections</p>
-              {conns.map((c) => (
-                <Link key={c.id} href={`/c/${c.id}`} className="flex items-center gap-3 border-b px-4 py-2.5 last:border-b-0 hover:bg-bg-muted" style={colorOf(c.color).rowStyle}>
-                  <Server className="h-4 w-4 text-fg-muted" />
-                  <span className="text-[14px]">{c.name}</span>
-                  <span className="ml-auto text-[11px] text-fg-muted">{c.environment} · {c.role}</span>
-                </Link>
-              ))}
-            </div>
-          )}
-          <div className="mt-6 rounded-lg border border-accent/30 bg-accent-soft p-4">
-            <p className="text-[14px] font-semibold">Roles keep data safe</p>
-            <p className="mt-1 text-[13px] text-fg-muted">Viewers can only read, editors can change documents, admins manage indexes and collections. Every change is written to the audit log.</p>
+    <div className="scrollbar-thin relative flex flex-1 items-center justify-center overflow-auto px-6 py-12">
+      {/* soft accent glow behind the hero */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-80" style={{ background: "radial-gradient(60% 100% at 50% 0%, var(--accent-soft), transparent 70%)" }} />
+
+      <div className="relative w-full max-w-[520px]">
+        <div className="flex items-center gap-3.5">
+          <LeafMark className="h-11 w-11 shrink-0 text-accent" />
+          <div className="min-w-0">
+            <h1 className="text-[22px] font-semibold leading-tight tracking-tight">Welcome to Mongo Admin</h1>
+            <p className="mt-0.5 text-[13px] text-fg-muted">
+              {conns.length ? "Pick a connection to start exploring your data." : isAdmin ? "Add a connection to a MongoDB server to get started." : "You don't have access to any connection yet. Ask an admin to give you access."}
+            </p>
           </div>
         </div>
+
+        {me.isLoading && <Spinner className="mx-auto mt-8" />}
+
+        {(conns.length > 0 || isAdmin) && (
+          <div className="mt-8 overflow-hidden rounded-xl border bg-panel shadow-sm">
+            <div className="flex items-center justify-between border-b px-4 py-2.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">Connections</span>
+              {isAdmin && (
+                <Link href="/admin/connections?new=1" className="flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium text-accent hover:bg-accent-soft">
+                  <Plus className="h-3.5 w-3.5" />New
+                </Link>
+              )}
+            </div>
+            {conns.map((c) => {
+              const col = colorOf(c.color);
+              return (
+                <Link key={c.id} href={`/c/${c.id}`} className="group flex items-center gap-3 border-b px-4 py-3 transition-colors last:border-b-0 hover:bg-bg-subtle">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: col.hex ? `color-mix(in srgb, ${col.hex} 14%, var(--panel))` : "var(--bg-muted)", color: col.hex ?? "var(--fg-muted)" }}>
+                    <Server className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{c.name}</span>
+                  <span className={cn("rounded px-1.5 py-px text-[10.5px] font-medium capitalize", ENV_TONE[c.environment] ?? ENV_TONE.development)}>{c.environment}</span>
+                  <span className="w-12 text-right text-[11px] capitalize text-fg-subtle">{c.role}</span>
+                  <ArrowRight className="h-4 w-4 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
+                </Link>
+              );
+            })}
+            {conns.length === 0 && <p className="px-4 py-6 text-center text-[12.5px] text-fg-muted">No connections yet.</p>}
+          </div>
+        )}
+
+        <div className={cn("mt-4 grid gap-2", isAdmin ? "grid-cols-3" : "grid-cols-1")}>
+          <Quick href="/queries" icon={<Braces className="h-4 w-4" />} label="My Queries" />
+          {isAdmin && <Quick href="/admin/users" icon={<Users className="h-4 w-4" />} label="Users & roles" />}
+          {isAdmin && <Quick href="/admin/audit" icon={<Clock className="h-4 w-4" />} label="Audit log" />}
+        </div>
+
+        <p className="mt-8 flex items-center justify-center gap-1.5 text-[11.5px] text-fg-subtle">
+          <ShieldCheck className="h-3.5 w-3.5 text-accent" />Role-based access · every change is written to the audit log
+        </p>
       </div>
     </div>
   );
 }
 
-/** Simple original illustration: stacked database discs with a leaf of data rows. */
-function Artwork() {
+function Quick({ href, icon, label }: { href: string; icon: ReactNode; label: string }) {
   return (
-    <svg width="260" height="220" viewBox="0 0 260 220" fill="none" aria-hidden className="shrink-0">
-      <ellipse cx="110" cy="190" rx="90" ry="12" fill="var(--bg-muted)" />
-      {[120, 80, 40].map((y, i) => (
-        <g key={y}>
-          <path d={`M40 ${y} v40 a70 18 0 0 0 140 0 v-40`} fill="var(--panel)" stroke="var(--fg)" strokeWidth="3" />
-          <ellipse cx="110" cy={y} rx="70" ry="18" fill={i === 2 ? "var(--accent)" : "var(--panel)"} stroke="var(--fg)" strokeWidth="3" />
-        </g>
-      ))}
-      <g transform="translate(160 70)">
-        <rect width="86" height="104" rx="10" fill="var(--panel)" stroke="var(--fg)" strokeWidth="3" />
-        {[22, 44, 66, 88].map((y, i) => (
-          <g key={y}>
-            <rect x="12" y={y - 8} width="18" height="8" rx="4" fill={i % 2 ? "#f59e0b" : "var(--accent)"} />
-            <rect x="36" y={y - 8} width="38" height="8" rx="4" fill="var(--border-strong)" />
-          </g>
-        ))}
-      </g>
-    </svg>
+    <Link href={href} className="flex items-center justify-center gap-2 rounded-lg border bg-panel px-3 py-2.5 text-[12.5px] text-fg-muted transition-colors hover:border-accent/50 hover:text-accent">
+      {icon}{label}
+    </Link>
   );
 }

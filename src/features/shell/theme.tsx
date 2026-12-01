@@ -26,6 +26,13 @@ export function accentHex(a: Accent, dark: boolean) {
   return dark ? `color-mix(in srgb, ${a} 55%, #ffffff)` : a;
 }
 
+/** True for a custom colour light enough that white text on it would be hard to read. */
+function isLightHex(a: Accent) {
+  if (!HEX_RE.test(a)) return false;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6;
+}
+
 interface ThemeCtx { dark: boolean; toggle: () => void; setDark: (d: boolean) => void; accent: Accent; setAccent: (a: Accent) => void }
 const Ctx = createContext<ThemeCtx>({ dark: false, toggle: () => {}, setDark: () => {}, accent: "teal", setAccent: () => {} });
 
@@ -50,7 +57,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.style.setProperty("--accent", base);
     root.style.setProperty("--accent-hover", dark ? `color-mix(in srgb, ${base} 80%, #ffffff)` : `color-mix(in srgb, ${base} 82%, #000000)`);
     root.style.setProperty("--accent-soft", dark ? `color-mix(in srgb, ${base} 18%, #0b1220)` : `color-mix(in srgb, ${base} 10%, #ffffff)`);
-    root.style.setProperty("--accent-fg", dark ? "#0b1220" : "#ffffff");
+    root.style.setProperty("--accent-fg", dark || isLightHex(accent) ? "#0b1220" : "#ffffff");
   }, [dark, accent]);
 
   const setDark = useCallback((d: boolean) => { setDarkState(d); write("ma-theme", d ? "dark" : "light"); }, []);

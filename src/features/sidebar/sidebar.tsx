@@ -1,9 +1,10 @@
 "use client";
+import { LeafMark } from "@/components/brand-mark";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { memo, useMemo, useState } from "react";
 import {
-  Activity, Braces, ChevronsDownUp, Clock, Database, Eye, Folder, LogOut, Moon, MoreHorizontal, Plus, RefreshCw,
+  Activity, Braces, ChevronsDownUp, Clock, Eye, Folder, LogOut, Moon, MoreHorizontal, Plus, RefreshCw,
   Search, Server, Settings, Shield, Sun, Table2, Terminal, ChevronRight, Palette, Check,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,6 +14,7 @@ import { useMe, useTree, can, type Me } from "@/features/shell/use-me";
 import { ACCENTS, HEX_RE, useTheme, type AccentKey } from "@/features/shell/theme";
 import { Spinner } from "@/components/ui/misc";
 import { CreateDatabaseDialog } from "./create-dialogs";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { colorOf } from "./connection-colors";
 
 const ENV_DOT = { production: "bg-red-500", staging: "bg-amber-500", development: "bg-emerald-500" } as const;
@@ -25,6 +27,7 @@ export function Sidebar() {
   const [filter, setFilter] = useState("");
   const [collapseKey, setCollapseKey] = useState(0);
   const [menu, setMenu] = useState(false);
+  const [confirmOut, setConfirmOut] = useState(false);
   const isAdmin = !!me.data?.user.isAdmin;
   const count = me.data?.connections.length ?? 0;
 
@@ -38,8 +41,8 @@ export function Sidebar() {
       {/* App header: one slim bar, everything else as icon buttons */}
       <div className="flex h-10 shrink-0 items-center gap-0.5 border-b px-3">
         <Link href="/" className="mr-auto flex items-center gap-1.5">
-          <span className="flex h-5 w-5 items-center justify-center rounded bg-accent text-accent-fg"><Database className="h-3 w-3" /></span>
-          <span className="text-[13.5px] font-semibold tracking-tight">MongoAdmin</span>
+          <LeafMark className="h-[18px] w-[18px] text-accent" />
+          <span className="text-[13.5px] font-semibold tracking-tight">Mongo Admin</span>
         </Link>
       </div>
 
@@ -55,7 +58,7 @@ export function Sidebar() {
             {menu && (
               <div className="absolute right-0 top-7 z-20 w-44 rounded-md border bg-panel py-1 text-xs shadow-lg" onMouseLeave={() => setMenu(false)}>
                 {isAdmin && <Link href="/admin/connections" className="block px-3 py-1.5 hover:bg-bg-muted">Manage connections</Link>}
-                <button onClick={logout} className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-bg-muted"><LogOut className="h-3.5 w-3.5" />Sign out</button>
+                <button onClick={() => { setMenu(false); setConfirmOut(true); }} className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-bg-muted"><LogOut className="h-3.5 w-3.5" />Sign out</button>
               </div>
             )}
           </div>
@@ -96,9 +99,10 @@ export function Sidebar() {
             <p className="truncate font-medium">{me.data?.user.name || me.data?.user.email}</p>
             <p className="truncate text-[11px] text-fg-subtle">{me.data?.user.isSuperAdmin ? "Super admin" : me.data?.user.isAdmin ? "Admin" : "Member"}</p>
           </div>
-          <button onClick={logout} className="rounded p-1 text-fg-muted hover:bg-bg-muted" title="Sign out"><LogOut className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setConfirmOut(true)} className="rounded p-1 text-fg-muted hover:bg-bg-muted" title="Sign out"><LogOut className="h-3.5 w-3.5" /></button>
         </div>
       </div>
+      <ConfirmDialog open={confirmOut} onClose={() => setConfirmOut(false)} onConfirm={logout} title="Sign out?" message="You will need to sign in again to use MongoAdmin." confirmLabel="Sign out" />
     </aside>
   );
 }
