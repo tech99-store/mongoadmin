@@ -1,0 +1,17 @@
+MongoAdmin
+Copyright (c) 2026 Tech99. Licensed under the MIT License (see LICENSE).
+
+This project was inspired by and initially studied mongo-express
+(https://github.com/mongo-express/mongo-express), MIT License,
+Copyright (c) 2012 Chun-hao Hu and contributors.
+
+It uses the following open-source libraries from MongoDB, Inc., licensed under
+the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0):
+  - mongodb-query-parser
+  - mongodb-schema
+  - @mongodb-js/shell-bson-parser
+  - mongodb (Node.js driver), bson
+
+MongoAdmin is an independent project. It is not affiliated with, endorsed by,
+or sponsored by MongoDB, Inc. "MongoDB" and "Compass" are trademarks of
+MongoDB, Inc.
