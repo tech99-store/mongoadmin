@@ -9,6 +9,13 @@ const schema = z.object({
   MONGOADMIN_DATA_DIR: z.string().default("./data"),
   MONGOADMIN_SESSION_HOURS: z.coerce.number().int().positive().default(12),
   NODE_ENV: z.string().default("development"),
+  // Optional SMTP, needed only for email one-time codes.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().optional(),
+  SMTP_SECURE: z.enum(["true", "false"]).optional(),
 });
 
 export type AppEnv = z.infer<typeof schema> & { dataDir: string; isProd: boolean };

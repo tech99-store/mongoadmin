@@ -17,13 +17,7 @@ export const POST = route<P>(async (req, p) => {
   return { ok: true };
 });
 
-/** Drop database. Requires typing the name to confirm. */
-export const DELETE = route<P>(async (req, p) => {
-  const b = z.object({ db: z.string().min(1), confirm: z.string() }).parse(await req.json());
-  if (b.confirm !== b.db) throw badRequest("Type the database name to confirm");
-  if (["admin", "config", "local"].includes(b.db)) throw badRequest("System databases cannot be dropped");
-  const s = await dbScope(p.cid, b.db, "admin");
-  await s.db.dropDatabase();
-  await audit({ userId: s.user.id, userEmail: s.user.email, action: "database.drop", connectionId: p.cid, db: b.db });
-  return { ok: true };
+/** Dropping a database goes through POST ./[db]/danger (permission, code and approval checks). */
+export const DELETE = route<P>(async () => {
+  throw badRequest("Use the database menu → Delete database");
 });

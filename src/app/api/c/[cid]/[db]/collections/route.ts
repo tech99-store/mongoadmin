@@ -33,16 +33,9 @@ export const POST = route<P>(async (req, p) => {
   return { ok: true };
 });
 
-const dropBody = z.object({ name: z.string().min(1), confirm: z.string() });
-
-/** Drop a collection. Requires typing the name to confirm. */
-export const DELETE = route<P>(async (req, p) => {
-  const s = await dbScope(p.cid, p.db, "admin");
-  const b = dropBody.parse(await req.json());
-  if (b.confirm !== b.name) throw badRequest("Type the collection name to confirm");
-  await s.db.dropCollection(b.name);
-  await audit({ userId: s.user.id, userEmail: s.user.email, action: "collection.drop", connectionId: p.cid, db: s.dbName, coll: b.name });
-  return { ok: true };
+/** Dropping a collection goes through POST ./[coll]/danger (permission, code and approval checks). */
+export const DELETE = route<P>(async () => {
+  throw badRequest("Use the collection menu → Delete collection");
 });
 
 /** Rename a collection. */

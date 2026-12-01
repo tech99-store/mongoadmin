@@ -71,4 +71,42 @@ export const migrations: { version: number; sql: string }[] = [
       CREATE INDEX query_history_scope ON query_history(user_id, connection_id, db, coll, at DESC);
     `,
   },
+  {
+    version: 2,
+    sql: `
+      -- Separate, explicit permission to wipe or drop a database (per grant).
+      ALTER TABLE grants ADD COLUMN can_destroy INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;
+
+      -- Wipe / drop requests waiting for (or decided by) an admin.
+      CREATE TABLE danger_requests (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        user_email TEXT NOT NULL,
+        connection_id TEXT NOT NULL,
+        db TEXT NOT NULL,
+        action TEXT NOT NULL CHECK (action IN ('wipe','drop')),
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at INTEGER NOT NULL,
+        decided_by TEXT,
+        decided_at INTEGER,
+        error TEXT
+      );
+      CREATE INDEX danger_requests_status ON danger_requests(status, created_at DESC);
+
+      -- One-time email codes (hashed), one live code per user + purpose.
+      CREATE TABLE otp_codes (
+        user_id TEXT NOT NULL,
+        purpose TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, purpose)
+      );
+    `,
+  },
+  {
+    version: 3,
+    sql: `ALTER TABLE danger_requests ADD COLUMN coll TEXT;`,
+  },
 ];

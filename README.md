@@ -76,6 +76,7 @@ Put it behind HTTPS (Nginx, Caddy, Traefik, Coolify…). Session cookies are `Se
 | | `MONGOADMIN_ADMIN_PASSWORD` | generated | Super admin password (min 8 chars). Re-applied on every start |
 | | `MONGOADMIN_SECRET` | generated | 32+ random characters. Encrypts saved connections and signs sessions |
 | | `MONGOADMIN_SESSION_HOURS` | `12` | How long a login lasts |
+| | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | — | Optional. Only needed for email one-time codes |
 
 If the admin email, password or secret are not set, they are generated on first run and saved (owner-only permissions) in `<data-dir>/bootstrap.json`.
 
@@ -118,7 +119,8 @@ If the admin email, password or secret are not set, they are generated on first 
 - Sessions are signed, `HttpOnly` cookies; changing a password or disabling a user signs them out.
 - Login lockout after 5 failed attempts (15 minutes).
 - Mutating requests from other origins are rejected.
-- `drop database` / `drop collection` / `drop index` and large bulk deletes need typed confirmation.
+- **Wipe data / Delete database** need their own per-user permission and typed confirmation. Admins can also require a one-time code (email or authenticator app) and/or admin approval (Admin → Security).
+- `drop collection` / `drop index` and large bulk deletes need typed confirmation.
 - The shell has **no arbitrary code execution** — only known MongoDB methods, each mapped to a role.
 - Found a security issue? Please open a private [security advisory](https://github.com/tech99-store/mongoadmin/security/advisories/new) instead of a public issue.
 

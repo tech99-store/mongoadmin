@@ -51,3 +51,9 @@ export async function requireRole(connectionId: string, db: string | undefined, 
   if (ROLE_RANK[role] < ROLE_RANK[min]) throw forbidden(`This needs the '${min}' role (you are '${role}')`);
   return { user, role };
 }
+
+/** May this user wipe or drop `db`? App admins always; others only with an explicit grant flag. */
+export function canDestroy(user: UserRow, connectionId: string, db: string): boolean {
+  if (user.is_super_admin || user.is_admin) return true;
+  return users.grants(user.id).some((g) => g.connection_id === connectionId && (g.db === "*" || g.db === db) && g.can_destroy);
+}

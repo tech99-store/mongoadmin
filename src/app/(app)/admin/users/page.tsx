@@ -12,7 +12,7 @@ import { Badge, ErrorBox, Spinner } from "@/components/ui/misc";
 import { useMe } from "@/features/shell/use-me";
 
 type Role = "viewer" | "editor" | "admin";
-interface Grant { connection_id: string; db: string; role: Role }
+interface Grant { connection_id: string; db: string; role: Role; can_destroy?: boolean }
 interface User { id: string; email: string; name: string; isSuperAdmin: boolean; isAdmin: boolean; disabled: boolean; lastLoginAt: unknown; grants: Grant[] }
 interface Conn { id: string; name: string; environment: string }
 
@@ -51,7 +51,7 @@ export default function UsersAdmin() {
                   <td className="px-3 py-2.5">{u.isSuperAdmin ? <Badge tone="danger">super admin</Badge> : u.isAdmin ? <Badge tone="warn">admin</Badge> : <Badge>member</Badge>}</td>
                   <td className="px-3 py-2.5">
                     {u.isAdmin ? <span className="text-fg-muted">Everything</span> : u.grants.length === 0 ? <span className="text-fg-subtle">No access</span> : (
-                      <div className="flex flex-wrap gap-1">{u.grants.map((g, i) => <span key={i} className="rounded bg-bg-muted px-1.5 py-0.5 text-[11px]">{connName(g.connection_id)} / {g.db} · <b>{g.role}</b></span>)}</div>
+                      <div className="flex flex-wrap gap-1">{u.grants.map((g, i) => <span key={i} className="rounded bg-bg-muted px-1.5 py-0.5 text-[11px]">{connName(g.connection_id)} / {g.db} · <b>{g.role}</b>{g.can_destroy && <span className="text-danger"> · wipe/delete</span>}</span>)}</div>
                     )}
                   </td>
                   <td className="px-3 py-2.5 text-fg-muted">{u.lastLoginAt ? new Date(Number(u.lastLoginAt)).toLocaleString() : "Never"}</td>
@@ -128,10 +128,13 @@ function UserDialog({ user, conns, canMakeAdmin, onClose, onDone }: { user: User
                   <Select className="w-28" value={g.role} onChange={(e) => setG(i, { role: e.target.value as Role })}>
                     <option value="viewer">viewer</option><option value="editor">editor</option><option value="admin">admin</option>
                   </Select>
+                  <label className="flex shrink-0 items-center gap-1 text-[11px] text-fg-muted" title="Can wipe all data or delete this database (with the safety checks set under Security)">
+                    <input type="checkbox" checked={!!g.can_destroy} onChange={(e) => setG(i, { can_destroy: e.target.checked })} />Wipe / delete
+                  </label>
                   <Button size="icon" variant="ghost" onClick={() => setGrants((x) => x.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" /></Button>
                 </div>
               ))}
-              <Button disabled={conns.length === 0} onClick={() => setGrants((g) => [...g, { connection_id: conns[0].id, db: "*", role: "viewer" }])}><Plus className="h-3.5 w-3.5" />Add access</Button>
+              <Button disabled={conns.length === 0} onClick={() => setGrants((g) => [...g, { connection_id: conns[0].id, db: "*", role: "viewer", can_destroy: false }])}><Plus className="h-3.5 w-3.5" />Add access</Button>
             </div>
           </div>
         )}

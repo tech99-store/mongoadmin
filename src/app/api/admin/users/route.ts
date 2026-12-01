@@ -15,7 +15,7 @@ const createBody = z.object({
   name: z.string().trim().max(80).default(""),
   password: z.string().min(10, "Password must be at least 10 characters"),
   isAdmin: z.boolean().default(false),
-  grants: z.array(z.object({ connection_id: z.string(), db: z.string().default("*"), role: z.enum(["viewer", "editor", "admin"]) })).default([]),
+  grants: z.array(z.object({ connection_id: z.string(), db: z.string().default("*"), role: z.enum(["viewer", "editor", "admin"]), can_destroy: z.boolean().default(false) })).default([]),
 });
 
 export const POST = route(async (req) => {

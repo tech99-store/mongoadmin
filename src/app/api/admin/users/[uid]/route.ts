@@ -12,7 +12,7 @@ const patchBody = z.object({
   password: z.string().min(10, "Password must be at least 10 characters").optional(),
   isAdmin: z.boolean().optional(),
   disabled: z.boolean().optional(),
-  grants: z.array(z.object({ connection_id: z.string(), db: z.string().default("*"), role: z.enum(["viewer", "editor", "admin"]) })).optional(),
+  grants: z.array(z.object({ connection_id: z.string(), db: z.string().default("*"), role: z.enum(["viewer", "editor", "admin"]), can_destroy: z.boolean().default(false) })).optional(),
 });
 
 export const PATCH = route<P>(async (req, { uid }) => {

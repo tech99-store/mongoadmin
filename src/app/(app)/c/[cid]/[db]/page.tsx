@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorBox, Spinner } from "@/components/ui/misc";
 import { formatBytes, formatNumber } from "@/lib/utils";
 import { CreateCollectionDialog } from "@/features/sidebar/create-dialogs";
-import { DropDialog } from "@/features/shell/drop-dialog";
+import { DangerDialog } from "@/features/danger/danger-dialog";
 
 export default function DatabasePage() {
   const p = useParams<{ cid: string; db: string }>();
@@ -51,14 +51,14 @@ export default function DatabasePage() {
               <span>Collection</span><span className="text-right">Documents</span><span className="text-right">Avg size</span><span className="text-right">Storage</span><span className="text-right">Indexes</span><span className="text-right">Index size</span><span />
             </div>
             {info.collections.map((c) => (
-              <CollRow key={c.name} cid={p.cid} db={db} name={c.name} type={c.type} canDrop={isAdmin} onDrop={() => setDrop(c.name)} />
+              <CollRow key={c.name} cid={p.cid} db={db} name={c.name} type={c.type} canDrop={!!info.canDestroy && !c.name.startsWith("system.")} onDrop={() => setDrop(c.name)} />
             ))}
             {info.collections.length === 0 && <p className="px-3 py-8 text-center text-[12.5px] text-fg-muted">No collections yet.</p>}
           </div>
         )}
       </div>
       <CreateCollectionDialog open={create} onClose={() => setCreate(false)} cid={p.cid} db={db} />
-      {drop && <DropDialog kind="collection" name={drop} cid={p.cid} db={db} onClose={() => setDrop(null)} />}
+      {drop && <DangerDialog cid={p.cid} db={db} coll={drop} action="drop" onClose={() => setDrop(null)} />}
     </>
   );
 }

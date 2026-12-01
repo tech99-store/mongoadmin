@@ -4,16 +4,17 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { memo, useMemo, useState } from "react";
 import {
-  Activity, Braces, ChevronsDownUp, Clock, Eye, Database, LogOut, Moon, MoreHorizontal, Plus, RefreshCw,
+  Activity, Braces, Eraser, Trash2, ShieldAlert, ChevronsDownUp, Clock, Eye, Database, LogOut, Moon, MoreHorizontal, Plus, RefreshCw,
   Search, Server, Settings, Shield, Sun, Table2, Terminal, ChevronRight, Palette, Check,
 } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn, formatBytes } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { useMe, useTree, can, type Me } from "@/features/shell/use-me";
 import { ACCENTS, HEX_RE, useTheme, type AccentKey } from "@/features/shell/theme";
 import { Spinner } from "@/components/ui/misc";
 import { CreateDatabaseDialog } from "./create-dialogs";
+import { DangerDialog } from "@/features/danger/danger-dialog";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { colorOf } from "./connection-colors";
 
@@ -90,6 +91,7 @@ export function Sidebar() {
           <HeadIcon href="/queries" title="My Queries" active={pathname === "/queries"}><Braces className="h-[15px] w-[15px]" /></HeadIcon>
           {isAdmin && <HeadIcon href="/admin/users" title="Users & roles" active={pathname.startsWith("/admin/users")}><Shield className="h-[15px] w-[15px]" /></HeadIcon>}
           {isAdmin && <HeadIcon href="/admin/audit" title="Audit log" active={pathname.startsWith("/admin/audit")}><Clock className="h-[15px] w-[15px]" /></HeadIcon>}
+          {isAdmin && <SecurityIcon active={pathname.startsWith("/admin/security")} />}
           {isAdmin && <HeadIcon href="/admin/connections" title="Settings" active={pathname.startsWith("/admin/connections")}><Settings className="h-[15px] w-[15px]" /></HeadIcon>}
           <AppearanceButton />
         </div>
@@ -121,6 +123,20 @@ function HeadIcon({ href, title, onClick, active, children }: { href?: string; t
       {href ? <Link href={href} aria-label={title} className={cls}>{children}</Link> : <button aria-label={title} onClick={onClick} className={cls}>{children}</button>}
       {tip}
     </div>
+  );
+}
+
+/** Security & approvals, with a count of requests waiting for an admin. */
+function SecurityIcon({ active }: { active: boolean }) {
+  const q = useQuery({ queryKey: ["security"], queryFn: () => api<{ pending: number }>("/api/admin/security"), refetchInterval: 30_000 });
+  const n = q.data?.pending ?? 0;
+  return (
+    <HeadIcon href="/admin/security" title={n ? `Security · ${n} waiting` : "Security & approvals"} active={active}>
+      <span className="relative">
+        <ShieldAlert className="h-[15px] w-[15px]" />
+        {n > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-danger px-0.5 text-[9px] font-bold leading-none text-white">{n > 9 ? "9+" : n}</span>}
+      </span>
+    </HeadIcon>
   );
 }
 
@@ -196,6 +212,38 @@ function AppearanceButton() {
   );
 }
 
+/** ⋯ menu on a database / collection row: Refresh for everyone; Wipe / Delete only with permission. */
+function RowMenu({ label, kind, canDestroy, onRefresh, onDanger }: { label: string; kind: "database" | "collection" | "view"; canDestroy: boolean; onRefresh: () => void; onDanger: (a: "wipe" | "drop") => void }) {
+  const [open, setOpen] = useState(false);
+  const pick = (fn: () => void) => () => { setOpen(false); fn(); };
+  return (
+    <>
+      <button
+        aria-label={`${label} actions`}
+        onClick={() => setOpen((m) => !m)}
+        className={cn("shrink-0 rounded p-0.5 text-fg-muted hover:bg-bg-muted hover:text-fg", open ? "visible bg-bg-muted" : "invisible group-hover/db:visible")}
+      >
+        <MoreHorizontal className="h-3.5 w-3.5" />
+      </button>
+      {open && (
+        <>
+          <span className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="ma-pop absolute right-1 top-full z-50 mt-0.5 w-44 overflow-hidden rounded-md border bg-panel py-1 text-[12.5px] font-normal text-fg shadow-lg">
+            <button onClick={pick(onRefresh)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-bg-muted"><RefreshCw className="h-3.5 w-3.5 text-fg-muted" />Refresh</button>
+            {canDestroy && (
+              <>
+                <div className="my-1 border-t" />
+                {kind !== "view" && <button onClick={pick(() => onDanger("wipe"))} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-danger hover:bg-danger-soft"><Eraser className="h-3.5 w-3.5" />Wipe data</button>}
+                <button onClick={pick(() => onDanger("drop"))} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-danger hover:bg-danger-soft"><Trash2 className="h-3.5 w-3.5" />Delete {kind}</button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 function IconBtn({ children, title, onClick }: { children: React.ReactNode; title: string; onClick: () => void }) {
   return <button title={title} onClick={onClick} className="rounded p-1 text-fg-muted hover:bg-bg-muted hover:text-fg">{children}</button>;
 }
@@ -252,33 +300,50 @@ function ConnectionNode({ conn, filter }: { conn: Me["connections"][number]; fil
   );
 }
 
-const DbNode = memo(function DbNode({ cid, db, forceOpen, activeDb, activeColl }: { cid: string; db: { name: string; sizeOnDisk: number; collections: { name: string; type: string }[] }; forceOpen: boolean; activeDb?: string; activeColl?: string }) {
+const DbNode = memo(function DbNode({ cid, db, forceOpen, activeDb, activeColl }: { cid: string; db: { name: string; sizeOnDisk: number; canDestroy?: boolean; collections: { name: string; type: string }[] }; forceOpen: boolean; activeDb?: string; activeColl?: string }) {
   const isActive = activeDb !== undefined && decodeURIComponent(activeDb) === db.name;
   const [open, setOpen] = useState(isActive);
   const show = open || forceOpen;
   const enc = encodeURIComponent;
+  const qc = useQueryClient();
+  const [danger, setDanger] = useState<{ action: "wipe" | "drop"; coll?: string } | null>(null);
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["tree", cid] });
+    void qc.invalidateQueries({ queryKey: ["dbstats", cid, db.name] });
+    void qc.invalidateQueries({ queryKey: ["collstats", cid, db.name] });
+  };
   return (
     <div>
-      <div className={cn("flex h-7 items-center gap-1 pl-5 pr-2", isActive && !activeColl ? "bg-accent-soft text-accent" : "hover:bg-bg-muted")}>
+      <div className={cn("group/db relative flex h-7 items-center gap-1 pl-5 pr-1", isActive && !activeColl ? "bg-accent-soft text-accent" : "hover:bg-bg-muted")}>
         <button onClick={() => setOpen((o) => !o)} className="flex h-5 w-4 items-center justify-center"><Caret open={show} /></button>
         <Link href={`/c/${cid}/${enc(db.name)}`} onClick={() => setOpen(true)} className="flex min-w-0 flex-1 items-center gap-1.5" title={`${db.name} · ${formatBytes(db.sizeOnDisk)}`}>
           <Database className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
           <span className="truncate text-[13px]">{db.name}</span>
         </Link>
+        <RowMenu label={db.name} kind="database" canDestroy={!!db.canDestroy} onRefresh={refresh} onDanger={(action) => setDanger({ action })} />
       </div>
+      {danger && <DangerDialog cid={cid} db={db.name} coll={danger.coll} action={danger.action} onClose={() => setDanger(null)} />}
       {show && (
         <div>
           {db.collections.map((c) => {
             const on = isActive && activeColl !== undefined && decodeURIComponent(activeColl) === c.name;
             return (
-              <Link
-                key={c.name}
-                href={`/c/${cid}/${enc(db.name)}/${enc(c.name)}`}
-                className={cn("flex h-7 items-center gap-1.5 pl-[50px] pr-2 text-[13px]", on ? "bg-accent-soft font-medium text-accent" : "text-fg hover:bg-bg-muted")}
-              >
-                {c.type === "view" ? <Eye className="h-3.5 w-3.5 shrink-0 text-fg-muted" /> : <Table2 className="h-3.5 w-3.5 shrink-0 text-fg-muted" />}
-                <span className="truncate">{c.name}</span>
-              </Link>
+              <div key={c.name} className={cn("group/db relative flex h-7 items-center pr-1 text-[13px]", on ? "bg-accent-soft font-medium text-accent" : "text-fg hover:bg-bg-muted")}>
+                <Link href={`/c/${cid}/${enc(db.name)}/${enc(c.name)}`} className="flex h-full min-w-0 flex-1 items-center gap-1.5 pl-[50px]">
+                  {c.type === "view" ? <Eye className="h-3.5 w-3.5 shrink-0 text-fg-muted" /> : <Table2 className="h-3.5 w-3.5 shrink-0 text-fg-muted" />}
+                  <span className="truncate">{c.name}</span>
+                </Link>
+                <RowMenu
+                  label={c.name}
+                  kind={c.type === "view" ? "view" : "collection"}
+                  canDestroy={!!db.canDestroy && !c.name.startsWith("system.")}
+                  onRefresh={() => {
+                    void qc.invalidateQueries({ queryKey: ["tree", cid] });
+                    for (const k of ["docs", "count", "collstats", "schema", "indexes"]) void qc.invalidateQueries({ queryKey: [k, cid, db.name, c.name] });
+                  }}
+                  onDanger={(action) => setDanger({ action, coll: c.name })}
+                />
+              </div>
             );
           })}
           {db.collections.length === 0 && <p className="py-1 pl-[50px] text-[11px] text-fg-subtle">No collections</p>}

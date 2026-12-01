@@ -91,7 +91,7 @@ export async function runShell(getDb: (name: string) => Db, currentDb: string, i
       }
       case "getIndexes": out = await coll.indexes(); break;
       case "stats": out = (await coll.aggregate([{ $collStats: { storageStats: {} } }]).toArray())[0]; break;
-      case "drop": out = await coll.drop(); break;
+      case "drop": throw forbidden("Use the collection ⋯ menu → Delete collection. It needs its own permission and safety checks.");
       case "renameCollection": out = await coll.rename(String(args[0])); break;
       default: {
         const fn = (coll as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[method];
@@ -114,8 +114,12 @@ export async function runShell(getDb: (name: string) => Db, currentDb: string, i
       case "serverStatus": out = await db.admin().serverStatus(); break;
       case "version": out = (await db.admin().buildInfo()).version; break;
       case "createCollection": out = (await db.createCollection(String(args[0]), args[1] as Document)).collectionName; break;
-      case "dropDatabase": out = await db.dropDatabase(); break;
-      case "runCommand": out = await db.command(args[0] as Document); break;
+      // Dropping a database goes through the database menu (separate permission + safety checks).
+      case "dropDatabase": throw forbidden("Use the database ⋯ menu → Delete database. It needs its own permission and safety checks.");
+      case "runCommand":
+        if (args[0] && typeof args[0] === "object" && ("dropDatabase" in (args[0] as object) || "drop" in (args[0] as object))) throw forbidden("Use the ⋯ menu in the sidebar to delete databases or collections.");
+        out = await db.command(args[0] as Document);
+        break;
     }
     return done(currentDb, out);
   }

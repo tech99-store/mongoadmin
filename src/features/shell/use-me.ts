@@ -19,6 +19,8 @@ export interface TreeDb {
   name: string;
   sizeOnDisk: number;
   empty: boolean;
+  /** May wipe or delete this database (permission from an admin). */
+  canDestroy?: boolean;
   role: Role | null;
   collections: { name: string; type: "collection" | "view" | "timeseries"; readonly: boolean }[];
 }

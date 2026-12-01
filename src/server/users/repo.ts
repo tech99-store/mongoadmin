@@ -17,6 +17,8 @@ export interface UserRow {
   failed_logins: number;
   locked_until: number | null;
   session_version: number;
+  totp_secret: string | null;
+  totp_enabled: number;
   created_at: number;
   last_login_at: number | null;
 }
@@ -25,6 +27,8 @@ export interface Grant {
   connection_id: string;
   db: string;
   role: Role;
+  /** May wipe or drop the database(s) this grant covers. */
+  can_destroy?: boolean;
 }
 
 export interface PublicUser {
@@ -36,6 +40,7 @@ export interface PublicUser {
   disabled: boolean;
   createdAt: number;
   lastLoginAt: number | null;
+  totpEnabled: boolean;
 }
 
 export function toPublic(u: UserRow): PublicUser {
@@ -48,6 +53,7 @@ export function toPublic(u: UserRow): PublicUser {
     disabled: !!u.disabled,
     createdAt: u.created_at,
     lastLoginAt: u.last_login_at,
+    totpEnabled: !!u.totp_enabled,
   };
 }
 
@@ -93,20 +99,24 @@ export const users = {
     store().prepare("DELETE FROM users WHERE id = ? AND is_super_admin = 0").run(id);
   },
   grants(userId: string) {
-    return store().prepare("SELECT connection_id, db, role FROM grants WHERE user_id = ?").all(userId) as unknown as Grant[];
+    return (store().prepare("SELECT connection_id, db, role, can_destroy FROM grants WHERE user_id = ?").all(userId) as unknown as (Omit<Grant, "can_destroy"> & { can_destroy: number })[])
+      .map((g) => ({ ...g, can_destroy: !!g.can_destroy }));
   },
   setGrants(userId: string, grants: Grant[]) {
     const db = store();
     db.exec("BEGIN");
     try {
       db.prepare("DELETE FROM grants WHERE user_id = ?").run(userId);
-      const ins = db.prepare("INSERT OR REPLACE INTO grants (user_id, connection_id, db, role) VALUES (?, ?, ?, ?)");
-      for (const g of grants) ins.run(userId, g.connection_id, g.db || "*", g.role);
+      const ins = db.prepare("INSERT OR REPLACE INTO grants (user_id, connection_id, db, role, can_destroy) VALUES (?, ?, ?, ?, ?)");
+      for (const g of grants) ins.run(userId, g.connection_id, g.db || "*", g.role, g.can_destroy ? 1 : 0);
       db.exec("COMMIT");
     } catch (e) {
       db.exec("ROLLBACK");
       throw e;
     }
+  },
+  setTotp(id: string, secretEncrypted: string | null, enabled: boolean) {
+    store().prepare("UPDATE users SET totp_secret = ?, totp_enabled = ? WHERE id = ?").run(secretEncrypted, enabled ? 1 : 0, id);
   },
   recordLogin(id: string, ok: boolean) {
     if (ok) {
