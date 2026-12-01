@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { Folder, Plus, Trash2 } from "lucide-react";
+import { Database, Plus, Trash2 } from "lucide-react";
 import { useMe, useTree, can } from "@/features/shell/use-me";
 import { PageHeader } from "@/features/shell/page-header";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ export default function ConnectionPage() {
             <div key={d.name} className="group relative rounded-lg border bg-panel p-4 hover:border-accent">
               <Link href={`/c/${cid}/${encodeURIComponent(d.name)}`} className="absolute inset-0" aria-label={d.name} />
               <div className="flex items-center gap-2">
-                <Folder className="h-4 w-4 text-fg-muted" />
+                <Database className="h-4 w-4 text-fg-muted" />
                 <span className="truncate font-semibold">{d.name}</span>
                 {can(d.role, "admin") && !["admin", "config", "local"].includes(d.name) && (
                   <button onClick={() => setDrop(d.name)} className="relative z-10 ml-auto rounded p-1 text-fg-subtle opacity-0 hover:bg-danger-soft hover:text-danger group-hover:opacity-100" title="Drop database">

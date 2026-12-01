@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Activity, Home, Plus, Shield, Table2, Terminal, X, Folder, Server, Braces } from "lucide-react";
+import { Activity, Home, Plus, Shield, Table2, Terminal, X, Database, Server, Braces } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMe } from "./use-me";
 
@@ -25,7 +25,7 @@ function describe(path: string, connName: (id: string) => string | undefined): T
 }
 
 const ICON: Record<Tab["kind"], React.ReactNode> = {
-  welcome: <Home className="h-3.5 w-3.5" />, conn: <Server className="h-3.5 w-3.5" />, db: <Folder className="h-3.5 w-3.5" />,
+  welcome: <Home className="h-3.5 w-3.5" />, conn: <Server className="h-3.5 w-3.5" />, db: <Database className="h-3.5 w-3.5" />,
   coll: <Table2 className="h-3.5 w-3.5" />, perf: <Activity className="h-3.5 w-3.5" />, shell: <Terminal className="h-3.5 w-3.5" />,
   admin: <Shield className="h-3.5 w-3.5" />, queries: <Braces className="h-3.5 w-3.5" />,
 };

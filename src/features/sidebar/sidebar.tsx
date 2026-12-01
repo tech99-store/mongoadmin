@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { memo, useMemo, useState } from "react";
 import {
-  Activity, Braces, ChevronsDownUp, Clock, Eye, Folder, LogOut, Moon, MoreHorizontal, Plus, RefreshCw,
+  Activity, Braces, ChevronsDownUp, Clock, Eye, Database, LogOut, Moon, MoreHorizontal, Plus, RefreshCw,
   Search, Server, Settings, Shield, Sun, Table2, Terminal, ChevronRight, Palette, Check,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -262,7 +262,7 @@ const DbNode = memo(function DbNode({ cid, db, forceOpen, activeDb, activeColl }
       <div className={cn("flex h-7 items-center gap-1 pl-5 pr-2", isActive && !activeColl ? "bg-accent-soft text-accent" : "hover:bg-bg-muted")}>
         <button onClick={() => setOpen((o) => !o)} className="flex h-5 w-4 items-center justify-center"><Caret open={show} /></button>
         <Link href={`/c/${cid}/${enc(db.name)}`} onClick={() => setOpen(true)} className="flex min-w-0 flex-1 items-center gap-1.5" title={`${db.name} · ${formatBytes(db.sizeOnDisk)}`}>
-          <Folder className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
+          <Database className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
           <span className="truncate text-[13px]">{db.name}</span>
         </Link>
       </div>
