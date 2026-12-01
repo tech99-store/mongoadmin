@@ -2,12 +2,14 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { Database, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Database, Eye, Plus, Table2, Trash2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { api, enc } from "@/lib/api";
 import { useMe, useTree, can } from "@/features/shell/use-me";
 import { PageHeader } from "@/features/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { ErrorBox, Spinner } from "@/components/ui/misc";
-import { formatBytes, formatNumber } from "@/lib/utils";
+import { cn, formatBytes, formatNumber } from "@/lib/utils";
 
 const SYSTEM = ["admin", "config", "local"];
 import { CreateDatabaseDialog } from "@/features/sidebar/create-dialogs";
@@ -20,6 +22,8 @@ export default function ConnectionPage() {
   const tree = useTree(cid);
   const [create, setCreate] = useState(false);
   const [drop, setDrop] = useState<string | null>(null);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (name: string) => setOpen((o) => { const n = new Set(o); if (n.has(name)) n.delete(name); else n.add(name); return n; });
   const isAdmin = can(conn?.role, "admin");
   // User databases first, system ones (admin, config, local) last.
   const dbs = [...(tree.data?.databases ?? [])].sort((a, b) => Number(SYSTEM.includes(a.name)) - Number(SYSTEM.includes(b.name)) || a.name.localeCompare(b.name));
@@ -42,28 +46,48 @@ export default function ConnectionPage() {
             </div>
             <div className="overflow-hidden rounded-lg border bg-panel">
               <div className="grid grid-cols-[minmax(160px,1fr)_110px_110px_90px_36px] items-center border-b bg-bg-subtle px-3 py-2 text-[11px] font-medium text-fg-subtle">
-                <span>Database</span><span className="text-right">Collections</span><span className="text-right">Storage</span><span className="text-right">Your role</span><span />
+                <span className="flex items-center gap-2">Database
+                  <button onClick={() => setOpen(open.size ? new Set() : new Set(dbs.map((d) => d.name)))} className="rounded px-1 text-[10.5px] font-normal text-accent hover:bg-accent-soft">{open.size ? "Collapse all" : "Expand all"}</button>
+                </span><span className="text-right">Collections</span><span className="text-right">Storage</span><span className="text-right">Your role</span><span />
               </div>
-              {dbs.map((d) => (
-                <div key={d.name} className="group relative grid grid-cols-[minmax(160px,1fr)_110px_110px_90px_36px] items-center border-b px-3 py-2 text-[12.5px] tabular-nums last:border-b-0 hover:bg-bg-subtle">
-                  <Link href={`/c/${cid}/${encodeURIComponent(d.name)}`} className="absolute inset-0" aria-label={d.name} />
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Database className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
-                    <span className="truncate font-medium group-hover:text-accent">{d.name}</span>
-                    {SYSTEM.includes(d.name) && <span className="rounded bg-bg-muted px-1 text-[10px] uppercase text-fg-subtle">system</span>}
-                  </span>
-                  <span className="text-right">{formatNumber(d.collections.length)}</span>
-                  <span className="text-right text-fg-muted">{formatBytes(d.sizeOnDisk)}</span>
-                  <span className="text-right capitalize text-fg-muted">{d.role}</span>
-                  <span className="flex justify-end">
-                    {d.canDestroy && (
-                      <button onClick={() => setDrop(d.name)} className="relative z-10 rounded p-1 text-fg-subtle opacity-0 hover:bg-danger-soft hover:text-danger group-hover:opacity-100" title="Delete database">
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+              {dbs.map((d) => {
+                const isOpen = open.has(d.name);
+                return (
+                  <div key={d.name} className="border-b last:border-b-0">
+                    <div className="group grid grid-cols-[minmax(160px,1fr)_110px_110px_90px_36px] items-center px-3 py-2 text-[12.5px] tabular-nums hover:bg-bg-subtle">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <button onClick={() => toggle(d.name)} aria-label={isOpen ? "Collapse" : "Expand"} aria-expanded={isOpen} className="-ml-1 rounded p-0.5 text-fg-subtle hover:bg-bg-muted hover:text-fg">
+                          <ChevronRight className={cn("h-3.5 w-3.5 transition-transform duration-150", isOpen && "rotate-90")} />
+                        </button>
+                        <Database className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
+                        <Link href={`/c/${cid}/${enc(d.name)}`} className="truncate font-medium hover:text-accent hover:underline">{d.name}</Link>
+                        {SYSTEM.includes(d.name) && <span className="rounded bg-bg-muted px-1 text-[10px] uppercase text-fg-subtle">system</span>}
+                      </span>
+                      <span className="text-right">{formatNumber(d.collections.length)}</span>
+                      <span className="text-right text-fg-muted">{formatBytes(d.sizeOnDisk)}</span>
+                      <span className="text-right capitalize text-fg-muted">{d.role}</span>
+                      <span className="flex justify-end">
+                        {d.canDestroy && (
+                          <button onClick={() => setDrop(d.name)} className="rounded p-1 text-fg-subtle opacity-0 hover:bg-danger-soft hover:text-danger group-hover:opacity-100" title="Delete database">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                    {isOpen && (
+                      <div className="pb-3 pl-[34px] pr-3">
+                        <div className="overflow-hidden rounded-md border-l-2 border-l-accent/40 bg-panel shadow-[0_0_0_1px_var(--border)]">
+                          <div className="grid grid-cols-[minmax(140px,1fr)_repeat(5,92px)] gap-x-2 border-b bg-bg-subtle px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-fg-subtle">
+                            <span>Collection</span><span className="text-right">Docs</span><span className="text-right">Avg size</span><span className="text-right">Storage</span><span className="text-right">Indexes</span><span className="text-right">Index size</span>
+                          </div>
+                          {d.collections.map((c) => <CollLine key={c.name} cid={cid} db={d.name} name={c.name} type={c.type} />)}
+                          {d.collections.length === 0 && <p className="px-3 py-2.5 text-[11.5px] text-fg-subtle">No collections</p>}
+                        </div>
+                      </div>
                     )}
-                  </span>
-                </div>
-              ))}
+                  </div>
+                );
+              })}
               {dbs.length === 0 && <p className="px-3 py-8 text-center text-[12.5px] text-fg-muted">No databases yet.</p>}
             </div>
           </>
@@ -81,5 +105,30 @@ function Stat({ label, value }: { label: string; value: string }) {
       <p className="text-[11px] text-fg-subtle">{label}</p>
       <p className="mt-0.5 text-[15px] font-semibold tabular-nums">{value}</p>
     </div>
+  );
+}
+
+/** One collection inside an expanded database row; stats load only when shown. */
+function CollLine({ cid, db, name, type }: { cid: string; db: string; name: string; type: string }) {
+  const isView = type === "view";
+  const s = useQuery({
+    queryKey: ["collstats", cid, db, name],
+    queryFn: () => api<Record<string, number>>(`/api/c/${cid}/${enc(db)}/${enc(name)}/stats`),
+    enabled: !isView,
+    staleTime: 60_000,
+  });
+  const v = (f: (d: Record<string, number>) => string) => (isView ? "—" : s.data ? f(s.data) : "…");
+  return (
+    <Link href={`/c/${cid}/${enc(db)}/${enc(name)}`} className="group grid grid-cols-[minmax(140px,1fr)_repeat(5,92px)] items-center gap-x-2 border-b px-3 py-1.5 text-[12px] tabular-nums last:border-b-0 hover:bg-accent-soft/60">
+      <span className="flex min-w-0 items-center gap-1.5">
+        {isView ? <Eye className="h-3.5 w-3.5 shrink-0 text-fg-subtle" /> : <Table2 className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />}
+        <span className="truncate font-medium group-hover:text-accent">{name}</span>
+      </span>
+      <span className="text-right">{v((d) => formatNumber(d.count))}</span>
+      <span className="text-right text-fg-muted">{v((d) => formatBytes(d.avgObjSize))}</span>
+      <span className="text-right text-fg-muted">{v((d) => formatBytes(d.storageSize))}</span>
+      <span className="text-right text-fg-muted">{v((d) => formatNumber(d.nindexes))}</span>
+      <span className="text-right text-fg-muted">{v((d) => formatBytes(d.totalIndexSize))}</span>
+    </Link>
   );
 }

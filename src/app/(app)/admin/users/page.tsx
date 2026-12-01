@@ -7,9 +7,14 @@ import { api } from "@/lib/api";
 import { PageHeader } from "@/features/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input, Select } from "@/components/ui/input";
+import { Field, Input } from "@/components/ui/input";
 import { Badge, ErrorBox, Spinner } from "@/components/ui/misc";
 import { useMe } from "@/features/shell/use-me";
+import { cn } from "@/lib/utils";
+import { Picker } from "@/components/ui/picker";
+
+/** Columns of the access editor: connection · database · role · wipe/delete · remove. */
+const ROW = "grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_186px_76px_28px] items-center gap-2 px-3";
 
 type Role = "viewer" | "editor" | "admin";
 interface Grant { connection_id: string; db: string; role: Role; can_destroy?: boolean }
@@ -118,23 +123,50 @@ function UserDialog({ user, conns, canMakeAdmin, onClose, onDone }: { user: User
         {!isAdmin && (
           <div>
             <p className="mb-1.5 text-xs font-medium text-fg-muted">Access</p>
-            <div className="space-y-1.5">
+            <div className="overflow-hidden rounded-md border">
+              <div className={cn(ROW, "border-b bg-bg-subtle py-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-fg-subtle")}>
+                <span>Connection</span><span>Database</span><span>Role</span><span className="text-center" title="May wipe all data or delete databases / collections">Wipe / delete</span><span />
+              </div>
               {grants.map((g, i) => (
-                <div key={i} className="flex gap-2">
-                  <Select className="flex-1" value={g.connection_id} onChange={(e) => setG(i, { connection_id: e.target.value })}>
-                    {conns.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.environment})</option>)}
-                  </Select>
-                  <Input className="w-40" value={g.db} onChange={(e) => setG(i, { db: e.target.value || "*" })} placeholder="* = all databases" />
-                  <Select className="w-28" value={g.role} onChange={(e) => setG(i, { role: e.target.value as Role })}>
-                    <option value="viewer">viewer</option><option value="editor">editor</option><option value="admin">admin</option>
-                  </Select>
-                  <label className="flex shrink-0 items-center gap-1 text-[11px] text-fg-muted" title="Can wipe all data or delete this database (with the safety checks set under Security)">
-                    <input type="checkbox" checked={!!g.can_destroy} onChange={(e) => setG(i, { can_destroy: e.target.checked })} />Wipe / delete
+                <div key={i} className={cn(ROW, "border-b py-1.5 last:border-b-0")}>
+                  <Picker
+                    value={g.connection_id}
+                    onChange={(v) => setG(i, { connection_id: v })}
+                    options={conns.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                      hint: c.environment,
+                      icon: <span className={cn("h-2 w-2 shrink-0 rounded-full", c.environment === "production" ? "bg-danger" : c.environment === "staging" ? "bg-amber-500" : "bg-accent")} />,
+                    }))}
+                  />
+                  <Input className="h-8 min-w-0 font-mono text-xs" value={g.db} onChange={(e) => setG(i, { db: e.target.value || "*" })} placeholder="* = all" />
+                  <div role="radiogroup" aria-label="Role" className="grid h-8 grid-cols-3 gap-0.5 rounded-md bg-bg-muted p-0.5">
+                    {(["viewer", "editor", "admin"] as const).map((r) => (
+                      <button
+                        key={r}
+                        role="radio"
+                        aria-checked={g.role === r}
+                        onClick={() => setG(i, { role: r })}
+                        className={cn("rounded text-[11.5px] capitalize transition-colors", g.role === r ? "bg-panel font-medium text-fg shadow-sm" : "text-fg-muted hover:text-fg")}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="flex h-8 cursor-pointer items-center justify-center" title="May wipe all data or delete databases / collections (with the checks set under Security)">
+                    <input type="checkbox" className="h-4 w-4 accent-[var(--danger)]" checked={!!g.can_destroy} onChange={(e) => setG(i, { can_destroy: e.target.checked })} />
                   </label>
-                  <Button size="icon" variant="ghost" onClick={() => setGrants((x) => x.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" /></Button>
+                  <button onClick={() => setGrants((x) => x.filter((_, j) => j !== i))} className="flex h-8 w-7 items-center justify-center rounded text-fg-subtle hover:bg-danger-soft hover:text-danger" aria-label="Remove access"><X className="h-3.5 w-3.5" /></button>
                 </div>
               ))}
-              <Button disabled={conns.length === 0} onClick={() => setGrants((g) => [...g, { connection_id: conns[0].id, db: "*", role: "viewer", can_destroy: false }])}><Plus className="h-3.5 w-3.5" />Add access</Button>
+              {grants.length === 0 && <p className="px-3 py-3 text-[12px] text-fg-subtle">No access yet. This user can sign in but sees no connections.</p>}
+              <button
+                disabled={conns.length === 0}
+                onClick={() => setGrants((g) => [...g, { connection_id: conns[0].id, db: "*", role: "viewer", can_destroy: false }])}
+                className="flex w-full items-center gap-1.5 border-t px-3 py-2 text-[12px] font-medium text-accent hover:bg-accent-soft disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />Add access
+              </button>
             </div>
           </div>
         )}
