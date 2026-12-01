@@ -2,9 +2,10 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Activity, Home, Plus, Shield, Table2, Terminal, X, Database, Server, Braces } from "lucide-react";
+import { Activity, Home, Plus, Shield, Table2, Terminal, X, Database, Server, Braces, Columns2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMe } from "./use-me";
+import { useSplit } from "@/features/split/split-store";
 
 interface Tab { path: string; title: string; subtitle?: string; kind: "welcome" | "conn" | "db" | "coll" | "perf" | "shell" | "admin" | "queries" }
 
@@ -37,6 +38,7 @@ export function WorkspaceTabs() {
   const router = useRouter();
   const me = useMe();
   const [tabs, setTabs] = useState<Tab[]>([]);
+  const split = useSplit();
   const connName = (id: string) => me.data?.connections.find((c) => c.id === id)?.name;
   const current = pathname;
 
@@ -61,10 +63,13 @@ export function WorkspaceTabs() {
     e.preventDefault();
     e.stopPropagation();
     const i = tabs.findIndex((t) => t.path === path);
-    const next = tabs.filter((t) => t.path !== path);
+    let next = tabs.filter((t) => t.path !== path);
+    split.forget(path);
+    // There is always at least one tab: closing the last one leaves a fresh Welcome tab.
+    if (next.length === 0) next = [{ path: "/", title: "Welcome", kind: "welcome" }];
     setTabs(next);
     try { sessionStorage.setItem(KEY, JSON.stringify(next)); } catch {}
-    if (path === current) router.push(next[Math.min(i, next.length - 1)]?.path ?? "/");
+    if (path === current || !next.some((t) => t.path === current)) router.push(next[Math.min(i, next.length - 1)]?.path ?? "/");
   }
 
   const query = sp.toString();
@@ -86,6 +91,11 @@ export function WorkspaceTabs() {
             <span className={cn("shrink-0", active ? "text-accent" : "text-fg-subtle")}>{ICON[t.kind]}</span>
             <span className={cn("truncate", active && "font-medium")}>{t.title}</span>
             {t.subtitle && <span className="hidden truncate text-[11px] text-fg-subtle xl:inline">{t.subtitle.split(" · ").at(-1)}</span>}
+            {split.countFor(t.path) > 0 && (
+              <span title={`${split.countFor(t.path)} more side by side`} className="flex h-4 shrink-0 items-center gap-0.5 rounded bg-bg-muted px-1 text-[10px] tabular-nums text-fg-muted">
+                <Columns2 className="h-2.5 w-2.5" />+{split.countFor(t.path)}
+              </span>
+            )}
             <button
               onClick={(e) => close(t.path, e)}
               className={cn("ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-subtle hover:bg-bg-muted hover:text-fg", active ? "opacity-100" : "opacity-0 group-hover:opacity-100")}

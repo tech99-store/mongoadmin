@@ -32,11 +32,12 @@ export function QueryBar({
 
   return (
     <div className="border-b bg-bg px-3 py-2">
-      <div className="flex items-center gap-1.5">
+      {/* Narrow panes: filter gets its own row and the buttons drop below it. */}
+      <div className="flex flex-wrap items-center gap-1.5 @[720px]:flex-nowrap">
         <button onClick={() => setHist(true)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-bg-muted hover:text-fg" title="Query history & favourites">
           <History className="h-4 w-4" />
         </button>
-        <div className="flex h-8 min-w-0 flex-1 items-stretch overflow-hidden rounded-md border border-border-strong bg-panel transition-shadow focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
+        <div className="flex h-8 min-w-0 flex-1 basis-[calc(100%-2.5rem)] items-stretch overflow-hidden rounded-md border border-border-strong bg-panel transition-shadow focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15 @[720px]:basis-0">
           <span className="flex select-none items-center border-r bg-bg-subtle px-2.5 text-[10.5px] font-semibold uppercase tracking-wide text-fg-subtle">Filter</span>
           <CodeEditor
             className="ma-oneline min-w-0 flex-1"
@@ -47,15 +48,17 @@ export function QueryBar({
             placeholder="{ field: 'value' }  ·  Enter to run"
           />
         </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-[38px] @[720px]:pl-0">
         <Button size="md" variant="ghost" onClick={() => setOpen((o) => !o)}>
           Options {open ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
         </Button>
         {onExplain && <Button size="md" onClick={() => onExplain(draft)}>Explain</Button>}
         <Button size="md" onClick={() => onRun({ ...value, filter: "", project: "", sort: "", collation: "", skip: 0 })}>Reset</Button>
         <Button size="md" variant="primary" className={cn("px-4", dirty && "ring-2 ring-accent/30")} onClick={run}>Find</Button>
+        </div>
       </div>
       {open && (
-        <div className="mt-1.5 grid grid-cols-2 gap-1.5 pl-[38px] lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_100px_100px]">
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5 pl-[38px] @[900px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_100px_100px]">
           <Opt label="Project"><CodeEditor value={draft.project} onChange={(v) => set("project", v)} onRun={run} oneLine placeholder="{ field: 1 }" /></Opt>
           <Opt label="Sort"><CodeEditor value={draft.sort} onChange={(v) => set("sort", v)} onRun={run} oneLine placeholder="{ field: -1 }" /></Opt>
           <Opt label="Collation"><CodeEditor value={draft.collation} onChange={(v) => set("collation", v)} onRun={run} oneLine placeholder="{ locale: 'en' }" /></Opt>

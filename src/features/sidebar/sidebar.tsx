@@ -7,7 +7,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 /** Window event asking the tree to open down to the current page. */
 const REVEAL = "ma-reveal";
 import {
-  Activity, Braces, Locate, Eraser, Trash2, ShieldAlert, ChevronsDownUp, Clock, Eye, Database, LogOut, Moon, MoreHorizontal, Plus, RefreshCw,
+  Activity, Braces, Columns2, Locate, Eraser, Trash2, ShieldAlert, ChevronsDownUp, Clock, Eye, Database, LogOut, Moon, MoreHorizontal, Plus, RefreshCw,
   Search, Server, Settings, Shield, Sun, Table2, Terminal, ChevronRight, Palette, Check,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +18,7 @@ import { ACCENTS, HEX_RE, useTheme, type AccentKey } from "@/features/shell/them
 import { Spinner } from "@/components/ui/misc";
 import { CreateDatabaseDialog } from "./create-dialogs";
 import { DangerDialog } from "@/features/danger/danger-dialog";
+import { useSplit } from "@/features/split/split-store";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { colorOf } from "./connection-colors";
 
@@ -337,6 +338,8 @@ const DbNode = memo(function DbNode({ cid, db, forceOpen, activeDb, activeColl }
   const enc = encodeURIComponent;
   const qc = useQueryClient();
   const [danger, setDanger] = useState<{ action: "wipe" | "drop"; coll?: string } | null>(null);
+  const split = useSplit();
+  const router = useRouter();
   useEffect(() => {
     const on = () => { if (isActive) setOpen(true); };
     window.addEventListener(REVEAL, on);
@@ -368,6 +371,14 @@ const DbNode = memo(function DbNode({ cid, db, forceOpen, activeDb, activeColl }
                   {c.type === "view" ? <Eye className="h-3.5 w-3.5 shrink-0 text-fg-muted" /> : <Table2 className="h-3.5 w-3.5 shrink-0 text-fg-muted" />}
                   <span className="truncate">{c.name}</span>
                 </Link>
+                <button
+                  title={activeColl !== undefined ? "Open side by side in this tab" : "Open (then use this button on others to compare side by side)"}
+                  aria-label={`Open ${c.name} side by side`}
+                  onClick={() => (activeColl !== undefined ? split.open({ cid, db: db.name, coll: c.name }) : router.push(`/c/${cid}/${enc(db.name)}/${enc(c.name)}`))}
+                  className="invisible shrink-0 rounded p-0.5 text-fg-muted hover:bg-bg-muted hover:text-fg group-hover/db:visible"
+                >
+                  <Columns2 className="h-3.5 w-3.5" />
+                </button>
                 <RowMenu
                   label={c.name}
                   kind={c.type === "view" ? "view" : "collection"}
