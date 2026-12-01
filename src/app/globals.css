@@ -169,3 +169,7 @@ body {
 .cm-panel.cm-search button[name="close"]:hover { background: var(--bg-muted); color: var(--fg); }
 .cm-searchMatch { background: color-mix(in srgb, #f59e0b 30%, transparent) !important; outline: none !important; }
 .cm-searchMatch-selected { background: color-mix(in srgb, var(--accent) 35%, transparent) !important; }
+
+/* Sidebar "show current item" flash */
+@keyframes ma-flash { 0%, 60% { box-shadow: inset 0 0 0 2px var(--accent); background-color: var(--accent-soft); } 100% { box-shadow: inset 0 0 0 2px transparent; } }
+.ma-flash { animation: ma-flash 1.4s ease-out; }
