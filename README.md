@@ -76,6 +76,9 @@ Put it behind HTTPS (Nginx, Caddy, Traefik, Coolify…). Session cookies are `Se
 | | `MONGOADMIN_ADMIN_EMAIL` | generated | Super admin email |
 | | `MONGOADMIN_ADMIN_PASSWORD` | generated | Super admin password (min 8 chars). Re-applied on every start |
 | | `MONGOADMIN_SECRET` | generated | 32+ random characters. Encrypts saved connections and signs sessions |
+| | `MONGOADMIN_MONGODB_URL` | — | Optional. A MongoDB URL that is added as a connection on every start, so the database shows right after sign-in (like mongo-express's `ME_CONFIG_MONGODB_URL`) |
+| | `MONGOADMIN_MONGODB_NAME` | `Default` | Name for that connection |
+| | `MONGOADMIN_MONGODB_ENV` | `production` | `production`, `staging` or `development` (production keeps AI on "Local models only") |
 | | `MONGOADMIN_SESSION_HOURS` | `12` | How long a login lasts |
 | | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | — | Optional. Only needed for email one-time codes |
 

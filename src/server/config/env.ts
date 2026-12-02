@@ -8,6 +8,10 @@ const schema = z.object({
   MONGOADMIN_SECRET: z.string().min(32, "MONGOADMIN_SECRET must be at least 32 characters"),
   MONGOADMIN_DATA_DIR: z.string().default("./data"),
   MONGOADMIN_SESSION_HOURS: z.coerce.number().int().positive().default(12),
+  // Optional: a connection created/updated on every start (like ME_CONFIG_MONGODB_URL in mongo-express).
+  MONGOADMIN_MONGODB_URL: z.string().trim().regex(/^mongodb(\+srv)?:\/\//, "MONGOADMIN_MONGODB_URL must start with mongodb:// or mongodb+srv://").optional().or(z.literal("").transform(() => undefined)),
+  MONGOADMIN_MONGODB_NAME: z.string().trim().min(1).max(80).default("Default"),
+  MONGOADMIN_MONGODB_ENV: z.enum(["production", "staging", "development"]).default("production"),
   NODE_ENV: z.string().default("development"),
   // Optional SMTP, needed only for email one-time codes.
   SMTP_HOST: z.string().optional(),

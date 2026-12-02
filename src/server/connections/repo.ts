@@ -132,3 +132,23 @@ export async function testUri(uri: string) {
     await c.close().catch(() => undefined);
   }
 }
+
+/** Fixed id of the connection that comes from MONGOADMIN_MONGODB_URL. */
+export const ENV_CONNECTION_ID = "env-default";
+
+/**
+ * Create or update the connection given by MONGOADMIN_MONGODB_URL so a fresh install shows the
+ * database straight away. Admins can rename or recolour it in the UI; the URL always follows env.
+ */
+export function syncEnvConnection(cfg: { uri?: string; name: string; environment: Environment }) {
+  if (!cfg.uri) return;
+  const db = store();
+  const row = db.prepare("SELECT uri_encrypted FROM connections WHERE id = ?").get(ENV_CONNECTION_ID) as { uri_encrypted: string } | undefined;
+  if (!row) {
+    db.prepare(
+      "INSERT INTO connections (id, name, environment, color, uri_encrypted, host_label, created_by, created_at, ai_policy) VALUES (?, ?, ?, 'none', ?, ?, NULL, ?, ?)",
+    ).run(ENV_CONNECTION_ID, cfg.name, cfg.environment, encrypt(cfg.uri), hostLabel(cfg.uri), Date.now(), cfg.environment === "production" ? "local" : "any");
+    return;
+  }
+  if (decrypt(row.uri_encrypted) !== cfg.uri) connections.update(ENV_CONNECTION_ID, { uri: cfg.uri });
+}

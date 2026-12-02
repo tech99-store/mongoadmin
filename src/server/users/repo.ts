@@ -1,4 +1,5 @@
 import "server-only";
+import { syncEnvConnection } from "@/server/connections/repo";
 import { store } from "@/server/store/sqlite";
 import { hashPassword, newId, verifyPassword } from "@/server/crypto";
 import { env } from "@/server/config/env";
@@ -139,8 +140,10 @@ const boot = globalThis as unknown as { __mongoadminBoot?: Promise<void> };
 /** Ensure the env super admin exists and its password matches env. Runs once per process. */
 export function ensureSuperAdmin(): Promise<void> {
   boot.__mongoadminBoot ??= (async () => {
-    const { MONGOADMIN_ADMIN_EMAIL: email, MONGOADMIN_ADMIN_PASSWORD: password } = env();
+    const cfg = env();
+    const { MONGOADMIN_ADMIN_EMAIL: email, MONGOADMIN_ADMIN_PASSWORD: password } = cfg;
     const db = store();
+    syncEnvConnection({ uri: cfg.MONGOADMIN_MONGODB_URL, name: cfg.MONGOADMIN_MONGODB_NAME, environment: cfg.MONGOADMIN_MONGODB_ENV });
     const existing = db.prepare("SELECT * FROM users WHERE is_super_admin = 1").get() as UserRow | undefined;
     if (!existing) {
       db.prepare(
