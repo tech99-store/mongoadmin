@@ -71,15 +71,18 @@ function PeekCard({ peek }: { peek: Peek }) {
       </div>
       <div className="max-h-[200px] overflow-hidden px-2.5 py-1.5 font-mono text-[12px] leading-[18px]">
         {container ? (
-          <pre className="whitespace-pre-wrap break-all"><ShellHighlight text={toShell(peek.value)} /></pre>
+          <pre className="whitespace-pre-wrap break-all"><ShellHighlight text={clip(toShell(peek.value))} /></pre>
         ) : (
-          <span className={cn("whitespace-pre-wrap break-all", TYPE_CLASS[kind] ?? "text-fg")}>{display(peek.value, kind)}</span>
+          <span className={cn("whitespace-pre-wrap break-all", TYPE_CLASS[kind] ?? "text-fg")}>{clip(display(peek.value, kind))}</span>
         )}
       </div>
     </div>,
     document.body,
   );
 }
+
+/** The card shows ~200px of text; highlighting a huge value would create thousands of nodes for nothing. */
+const clip = (t: string) => (t.length > 2000 ? `${t.slice(0, 2000)}…` : t);
 
 function display(v: unknown, kind: string) {
   if (kind === "String") return JSON.stringify(v);

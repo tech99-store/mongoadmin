@@ -9,13 +9,13 @@ const INITIAL_FIELDS = 25;
 /** Read-only expandable field tree (Compass list view). Collapsed nested values render nothing until opened. */
 export const DocumentTree = memo(function DocumentTree({ value, depth = 0, expandAll = false }: { value: Record<string, unknown> | unknown[]; depth?: number; expandAll?: boolean }) {
   const entries = Array.isArray(value) ? value.map((v, i) => [String(i), v] as const) : Object.entries(value);
-  const [showAll, setShowAll] = useState(false);
-  const visible = showAll ? entries : entries.slice(0, INITIAL_FIELDS);
+  const [limit, setLimit] = useState(INITIAL_FIELDS);
+  const visible = entries.slice(0, limit);
   return (
     <div className={cn("font-mono text-[12px] leading-[19px]", depth > 0 && "ml-[18px] border-l pl-1.5")}>
       {visible.map(([k, v]) => <Field key={k} name={k} value={v} depth={depth} isIndex={Array.isArray(value)} expandAll={expandAll} />)}
       {entries.length > visible.length && (
-        <button onClick={() => setShowAll(true)} className="text-[11px] text-accent hover:underline">Show {entries.length - visible.length} more fields</button>
+        <button onClick={() => setLimit((n) => n + 500)} className="text-[11px] text-accent hover:underline">Show {Math.min(500, entries.length - visible.length)} more of {entries.length - visible.length}</button>
       )}
     </div>
   );

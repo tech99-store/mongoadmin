@@ -1,6 +1,6 @@
 "use client";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { Document } from "bson";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { EJSON, type Document } from "bson";
 import { api, collPath } from "@/lib/api";
 import { num } from "@/lib/utils";
 
@@ -15,25 +15,36 @@ export interface QueryState {
 
 export const EMPTY_QUERY: QueryState = { filter: "", project: "", sort: "", collation: "", skip: 0, limit: 20 };
 
-export function useDocuments(cid: string, db: string, coll: string, q: QueryState, page: number) {
+const blank = (t: string) => !t.trim() || t.trim() === "{}";
+/** `partial`: positions of documents sent as shortened previews (very large documents). */
+type Page = { docs: Document[]; ms: number; partial?: number[] };
+
+export function useDocuments(cid: string, db: string, coll: string, q: QueryState, page: number, exactCount = false) {
   const skip = q.skip + page * q.limit;
   const base = collPath(cid, db, coll);
+  const qc = useQueryClient();
   const docs = useQuery({
     queryKey: ["docs", cid, db, coll, q, page],
-    queryFn: () =>
-      api<{ docs: Document[]; ms: number }>(`${base}/find`, {
-        query: { filter: q.filter, project: q.project, sort: q.sort, collation: q.collation, skip, limit: q.limit },
-      }),
+    queryFn: () => {
+      // No filter/sort: continue from the previous page's last _id instead of skipping (fast at any depth).
+      const prev = page > 0 && blank(q.filter) && blank(q.sort) ? qc.getQueryData<Page>(["docs", cid, db, coll, q, page - 1]) : undefined;
+      const last = prev?.docs.at(-1);
+      const after = last && last._id !== undefined ? EJSON.stringify({ id: last._id }, { relaxed: false }) : undefined;
+      return api<Page>(`${base}/find`, {
+        query: { filter: q.filter, project: q.project, sort: q.sort, collation: q.collation, skip, limit: q.limit, after },
+      });
+    },
     placeholderData: keepPreviousData, // no flicker when paging
     staleTime: 0,
   });
   // Count runs in parallel and never blocks the page.
   const count = useQuery({
-    queryKey: ["count", cid, db, coll, q.filter],
+    queryKey: ["count", cid, db, coll, q.filter, exactCount],
     queryFn: async () => {
-      const r = await api<{ count: unknown; estimated: boolean; timedOut?: boolean }>(`${base}/count`, { query: { filter: q.filter } });
-      return { count: r.count === null ? null : num(r.count), estimated: r.estimated, timedOut: !!r.timedOut };
+      const r = await api<{ count: unknown; estimated: boolean; timedOut?: boolean; capped?: boolean }>(`${base}/count`, { query: { filter: q.filter, exact: exactCount ? 1 : undefined } });
+      return { count: r.count === null ? null : num(r.count), estimated: r.estimated, timedOut: !!r.timedOut, capped: !!r.capped };
     },
+    placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
   return { docs, count, skip };

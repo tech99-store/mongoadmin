@@ -1,6 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
-import { useSplit } from "@/features/split/split-store";
+import { useSplitOpen } from "@/features/split/split-store";
 import { useQuery } from "@tanstack/react-query";
 import { api, collPath, enc } from "@/lib/api";
 import { useMe, useTree } from "@/features/shell/use-me";
@@ -32,7 +32,7 @@ export const parseTab = (v: string | null): Tab => (TABS.find((t) => t.id === v)
 export function CollectionView({ cid, db, coll, tab, onTab, compact: compactProp, headerExtra }: { cid: string; db: string; coll: string; tab: Tab; onTab: (t: Tab) => void; compact?: boolean; headerExtra?: ReactNode }) {
   const p = { cid };
   // The main page also goes compact while collections are open side by side.
-  const splitOpen = useSplit().panes.length > 0;
+  const splitOpen = useSplitOpen();
   const compact = compactProp || splitOpen;
   const me = useMe();
   const conn = me.data?.connections.find((c) => c.id === p.cid);

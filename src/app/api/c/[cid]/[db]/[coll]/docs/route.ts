@@ -1,7 +1,8 @@
 import type { Document } from "mongodb";
+import { EJSON } from "bson";
 import { ejsonBody, route } from "@/server/http/handler";
 import { collScope } from "@/server/mongo/scope";
-import { deleteDoc, insertDocs, replaceDoc } from "@/server/mongo/documents";
+import { deleteDoc, findOne, insertDocs, replaceDoc } from "@/server/mongo/documents";
 import { shellValue } from "@/server/mongo/parse";
 import { audit } from "@/server/audit/audit";
 import { badRequest } from "@/server/http/errors";
@@ -18,6 +19,16 @@ async function docsFrom(b: { docs?: Document[]; text?: string }): Promise<Docume
   }
   return b.docs ?? [];
 }
+
+/** One full document. Query: ?id=<EJSON of the _id> */
+export const GET = route<P>(async (req, p) => {
+  const s = await collScope(p.cid, p.db, p.coll, "viewer");
+  const raw = req.nextUrl.searchParams.get("id");
+  if (!raw) throw badRequest("id is required");
+  let id: unknown;
+  try { id = (EJSON.parse(raw, { relaxed: false }) as { id: unknown }).id; } catch { throw badRequest("Invalid id"); }
+  return findOne(s.coll, id);
+});
 
 /** Insert one or many documents. Body: { docs: [...] } (EJSON) or { text } (shell syntax, object or array). */
 export const POST = route<P>(async (req, p) => {

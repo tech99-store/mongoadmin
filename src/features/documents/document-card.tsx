@@ -6,6 +6,7 @@ import type { Document } from "bson";
 import { Button } from "@/components/ui/button";
 import { CodeEditor } from "@/components/code-editor";
 import { ErrorBox } from "@/components/ui/misc";
+import { EJSON } from "bson";
 import { api, collPath } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { DocumentTree } from "./document-tree";
@@ -14,6 +15,8 @@ import { FoldProvider, JsonView, useFoldCommand, type FoldCommand } from "./json
 
 interface Props {
   doc: Document;
+  /** The server sent a shortened preview (very large document); the full one loads on demand. */
+  partial?: boolean;
   scope: { cid: string; db: string; coll: string };
   canEdit: boolean;
   mode: "list" | "json";
@@ -22,7 +25,10 @@ interface Props {
 }
 
 /** One document: tree (list view) or source (JSON view), with in-place edit / clone / delete. */
-export const DocumentCard = memo(function DocumentCard({ doc, scope, canEdit, mode, onChanged, onClone }: Props) {
+export const DocumentCard = memo(function DocumentCard({ doc: shown, partial = false, scope, canEdit, mode, onChanged, onClone }: Props) {
+  const [full, setFull] = useState<Document | null>(null);
+  const [loadingFull, setLoadingFull] = useState(false);
+  const doc = full ?? shown;
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
   const [err, setErr] = useState<unknown>(null);
@@ -63,13 +69,25 @@ export const DocumentCard = memo(function DocumentCard({ doc, scope, canEdit, mo
     }
   }
 
-  const source = () => toShell(doc);
+  /** Full document (fetched once when this card only has a preview). */
+  async function fullDoc(): Promise<Document> {
+    if (!partial || full) return doc;
+    setLoadingFull(true);
+    try {
+      const r = await api<{ doc: Document }>(`${base}/docs`, { query: { id: EJSON.stringify({ id: shown._id }, { relaxed: false }) } });
+      setFull(r.doc);
+      return r.doc;
+    } finally {
+      setLoadingFull(false);
+    }
+  }
+  const withFull = (fn: (d: Document) => void) => () => { fullDoc().then(fn, (e) => toast.error(e instanceof Error ? e.message : "Could not load the document")); };
 
   return (
     <div className={cn("group relative rounded-md border bg-panel transition-shadow hover:shadow-[0_1px_4px_rgba(0,0,0,0.06)]", editing && "border-accent ring-2 ring-accent/20", confirmDelete && "border-danger")}>
       {!editing && !confirmDelete && (
         <div className="absolute right-1.5 top-1.5 z-10 hidden gap-0.5 rounded-md border bg-panel p-0.5 shadow-sm group-hover:flex">
-          {canEdit && <IconBtn title="Edit" onClick={() => { setText(source()); setEditing(true); }}><Pencil className="h-3.5 w-3.5" /></IconBtn>}
+          {canEdit && <IconBtn title="Edit" onClick={withFull((d) => { setText(toShell(d)); setEditing(true); })}><Pencil className="h-3.5 w-3.5" /></IconBtn>}
           {mode === "json" && (
             <>
               <IconBtn title="Expand all" onClick={() => setLocalFold({ mode: "expand", n: Date.now() })}><ChevronsUpDown className="h-3.5 w-3.5" /></IconBtn>
@@ -77,9 +95,15 @@ export const DocumentCard = memo(function DocumentCard({ doc, scope, canEdit, mo
               <span className="mx-0.5 w-px self-stretch bg-border" />
             </>
           )}
-          <IconBtn title="Copy" onClick={() => { void navigator.clipboard.writeText(source()); toast.success("Copied"); }}><Copy className="h-3.5 w-3.5" /></IconBtn>
-          {canEdit && <IconBtn title="Clone" onClick={() => { const { _id: _drop, ...rest } = doc; onClone(toShell(rest)); }}><CopyPlus className="h-3.5 w-3.5" /></IconBtn>}
+          <IconBtn title="Copy" onClick={withFull((d) => { void navigator.clipboard.writeText(toShell(d)); toast.success("Copied"); })}><Copy className="h-3.5 w-3.5" /></IconBtn>
+          {canEdit && <IconBtn title="Clone" onClick={withFull((d) => { const { _id: _drop, ...rest } = d; onClone(toShell(rest)); })}><CopyPlus className="h-3.5 w-3.5" /></IconBtn>}
           {canEdit && <IconBtn title="Delete" danger onClick={() => setConfirmDelete(true)}><Trash2 className="h-3.5 w-3.5" /></IconBtn>}
+        </div>
+      )}
+      {partial && !full && !editing && (
+        <div className="flex items-center gap-2 border-b bg-bg-subtle px-3 py-1 text-[11px] text-fg-muted">
+          <span className="min-w-0 flex-1 truncate">Large document: long arrays and texts are shortened here.</span>
+          <button onClick={withFull(() => {})} disabled={loadingFull} className="shrink-0 font-medium text-accent hover:underline disabled:opacity-50">{loadingFull ? "Loading…" : "Load full"}</button>
         </div>
       )}
       <div className="py-1.5 pl-2 pr-3">

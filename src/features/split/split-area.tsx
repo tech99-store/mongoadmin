@@ -1,11 +1,11 @@
 "use client";
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Maximize2, X } from "lucide-react";
 import { enc } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { CollectionView, type CollectionTab } from "@/features/collection/collection-view";
-import { useSplit, type SplitPane } from "./split-store";
+import { useSplit, useSplitActions, type SplitPane } from "./split-store";
 
 const MIN = 320;
 /** Up to this many panes share the screen; more panes keep the same width and the row scrolls. */
@@ -45,14 +45,25 @@ export function SplitArea({ children }: { children: ReactNode }) {
     const startX = e.clientX, wa = a.offsetWidth, wb = b.offsetWidth;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
+    // While dragging, widths are written straight to the DOM (once per frame); React state is set
+    // only on release, so the panes' content never re-renders during the drag.
+    let dx = 0, frame = 0;
+    const basis = (w: number) => `calc(${w / slot} * 100% / ${per})`;
     const move = (ev: PointerEvent) => {
       // Within the visible set, resize the two neighbours; beyond it, only the left pane grows/shrinks.
-      const dx = n <= VISIBLE ? Math.max(MIN - wa, Math.min(wb - MIN, ev.clientX - startX)) : Math.max(MIN - wa, ev.clientX - startX);
-      setWeights((cur) => ({ ...cur, [ida]: (wa + dx) / slot, ...(n <= VISIBLE ? { [idb]: (wb - dx) / slot } : {}) }));
+      dx = n <= VISIBLE ? Math.max(MIN - wa, Math.min(wb - MIN, ev.clientX - startX)) : Math.max(MIN - wa, ev.clientX - startX);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        a.style.flexBasis = basis(wa + dx);
+        if (n <= VISIBLE) b.style.flexBasis = basis(wb - dx);
+      });
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      cancelAnimationFrame(frame);
+      setWeights((cur) => ({ ...cur, [ida]: (wa + dx) / slot, ...(n <= VISIBLE ? { [idb]: (wb - dx) / slot } : {}) }));
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
     };
@@ -137,8 +148,9 @@ export function SplitArea({ children }: { children: ReactNode }) {
   );
 }
 
-function Pane({ pane }: { pane: SplitPane }) {
-  const { close } = useSplit();
+/** Memoized: re-renders only when its own pane changes, not when siblings resize or move. */
+const Pane = memo(function Pane({ pane }: { pane: SplitPane }) {
+  const { close } = useSplitActions();
   const [tab, setTab] = useState<CollectionTab>("documents");
   const href = `/c/${pane.cid}/${enc(pane.db)}/${enc(pane.coll)}`;
   return (
@@ -157,7 +169,7 @@ function Pane({ pane }: { pane: SplitPane }) {
       }
     />
   );
-}
+});
 
 /** Offscreen tab-like chip (icon + name) used as the drag image while moving a pane. */
 function dragChip(label: string) {

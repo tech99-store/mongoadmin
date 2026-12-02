@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Braces, ChevronsDownUp, ChevronsUpDown, Copy, ListTree, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import { DocumentTree } from "./document-tree";
@@ -33,17 +33,28 @@ export function DocumentTable({ docs, onOpen, storageKey }: { docs: Document[]; 
   function startResize(e: React.PointerEvent, col: string) {
     e.preventDefault();
     e.stopPropagation();
-    const th = (e.currentTarget as HTMLElement).parentElement!;
+    const th = (e.currentTarget as HTMLElement).parentElement as HTMLTableCellElement;
+    const table = th.closest("table")!;
+    const colEl = table.querySelectorAll("col")[th.cellIndex] as HTMLElement | undefined;
     const startX = e.clientX;
     const startW = th.getBoundingClientRect().width;
+    const startTable = table.getBoundingClientRect().width;
     let latestW = startW;
+    let frame = 0;
+    // Drag updates the DOM directly (once per frame); the table re-renders once, on release.
     const move = (ev: PointerEvent) => {
       latestW = Math.max(MIN_W, Math.round(startW + ev.clientX - startX));
-      setWidths((prev) => ({ ...prev, [col]: latestW }));
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (colEl) colEl.style.width = `${latestW}px`;
+        table.style.width = `${startTable + latestW - startW}px`;
+      });
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      cancelAnimationFrame(frame);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       updateWidths((prev) => ({ ...prev, [col]: latestW }));
@@ -89,7 +100,8 @@ export function DocumentTable({ docs, onOpen, storageKey }: { docs: Document[]; 
   };
   // Sensible default width per value type; a width the user dragged always wins.
   const typeWidth: Record<string, number> = { ObjectId: 210, UUID: 290, Date: 200, Timestamp: 200, Int32: 100, Double: 110, Long: 130, Decimal128: 130, Boolean: 90 };
-  const colWidth = (name: string) => (widths[name] !== undefined ? Math.max(MIN_W, widths[name]) : undefined) ?? typeWidth[columns.find((c) => c.name === name)?.type ?? ""] ?? DEFAULT_W;
+  const typeOf = useMemo(() => new Map(columns.map((c) => [c.name, c.type])), [columns]);
+  const colWidth = (name: string) => (widths[name] !== undefined ? Math.max(MIN_W, widths[name]) : undefined) ?? typeWidth[typeOf.get(name) ?? ""] ?? DEFAULT_W;
   // Sum of fixed widths; the table is at least this wide and at least 100% of the panel (last column fills the rest).
   const tableWidth = 40 + columns.reduce((sum, c) => sum + colWidth(c.name), 0);
   const peek = useCellPeek();
@@ -107,14 +119,17 @@ export function DocumentTable({ docs, onOpen, storageKey }: { docs: Document[]; 
     const startX = e.clientX;
     const startW = panelW;
     const max = Math.max(PANEL_MIN, (rootRef.current?.clientWidth ?? 1200) * 0.75);
+    const aside = (e.currentTarget as HTMLElement).parentElement!;
     let w = startW;
+    let frame = 0;
     const move = (ev: PointerEvent) => {
       w = Math.round(Math.min(max, Math.max(PANEL_MIN, startW + (startX - ev.clientX))));
-      setPanelW(w);
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; aside.style.width = `${w}px`; });
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      cancelAnimationFrame(frame);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       savePanelW(w);
@@ -127,6 +142,22 @@ export function DocumentTable({ docs, onOpen, storageKey }: { docs: Document[]; 
   const parent = useRef<HTMLDivElement>(null);
   const rows = useVirtualizer({ count: docs.length, getScrollElement: () => parent.current, estimateSize: () => 28, overscan: 20 });
   const items = rows.getVirtualItems();
+  // Wide documents: body rows render only the columns in view (header and <colgroup> stay complete,
+  // so widths and sticky headers are unchanged). Small tables render everything.
+  const wide = columns.length > 30;
+  const cols = useVirtualizer({
+    horizontal: true,
+    count: columns.length,
+    getScrollElement: () => parent.current,
+    estimateSize: (i) => colWidth(columns[i].name),
+    paddingStart: 40,
+    overscan: 4,
+    enabled: wide,
+  });
+  useEffect(() => { cols.measure(); }, [widths, columns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const vcols = cols.getVirtualItems();
+  const firstCol = wide && vcols.length ? vcols[0].index : 0;
+  const lastCol = wide && vcols.length ? vcols.at(-1)!.index : columns.length - 1;
 
   return (
     <div ref={rootRef} className="flex h-full min-w-0">
@@ -179,7 +210,8 @@ export function DocumentTable({ docs, onOpen, storageKey }: { docs: Document[]; 
             return (
               <tr key={vr.key} className="group h-7 cursor-default" onDoubleClick={() => onOpen(d)}>
                 <td className="sticky left-0 border-b border-r bg-panel px-2 text-right text-[11px] text-fg-subtle group-hover:bg-bg-muted">{vr.index + 1}</td>
-                {columns.map((c) => {
+                {firstCol > 0 && <td colSpan={firstCol} className="border-b" />}
+                {columns.slice(firstCol, lastCol + 1).map((c) => {
                   const has = c.name in d;
                   const v = (d as Record<string, unknown>)[c.name];
                   const k = has ? kindOf(v) : null;
@@ -210,6 +242,7 @@ export function DocumentTable({ docs, onOpen, storageKey }: { docs: Document[]; 
                     </td>
                   );
                 })}
+                {lastCol < columns.length - 1 && <td colSpan={columns.length - 1 - lastCol} className="border-b" />}
               </tr>
             );
           })}

@@ -18,6 +18,9 @@ export function FoldProvider({ command, children }: { command: FoldCommand; chil
   return <FoldCtx.Provider value={command}>{children}</FoldCtx.Provider>;
 }
 
+/** Entries rendered per level before a "show more" button (keeps huge arrays from freezing the page). */
+const PAGE = 100;
+
 const keyText = (k: string) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k));
 
 /** Collapsible mongosh-style JSON for one document. Leaves are highlighted with the same palette as the list view. */
@@ -44,6 +47,7 @@ function Node({ name, value, depth, last, keepOpen = false }: { name?: string; v
   const kind = kindOf(value);
   const container = kind === "Object" || kind === "Array";
   const [open, setOpen] = useState(cmd.mode === "expand" || keepOpen);
+  const [shown, setShown] = useState(PAGE);
   // Apply expand/collapse-all commands (root always stays open so the document is visible).
   useEffect(() => { setOpen(cmd.mode === "expand" || keepOpen); }, [cmd, keepOpen]);
 
@@ -103,7 +107,12 @@ function Node({ name, value, depth, last, keepOpen = false }: { name?: string; v
       {label}
       <span className="text-fg-subtle">{o}</span>
       <div className="border-l border-transparent hover:border-border">
-        {entries.map(([k, v], i) => <Node key={k ?? i} name={k} value={v} depth={depth + 1} last={i === count - 1} />)}
+        {entries.slice(0, shown).map(([k, v], i) => <Node key={k ?? i} name={k} value={v} depth={depth + 1} last={i === count - 1} />)}
+        {count > shown && (
+          <button onClick={() => setShown((n) => n + PAGE * 10)} className="pl-4 font-sans text-[11px] text-accent hover:underline">
+            Show {Math.min(PAGE * 10, count - shown)} more of {count - shown}
+          </button>
+        )}
       </div>
       <span className="text-fg-subtle">{c}</span>
       {comma}

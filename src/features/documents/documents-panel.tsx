@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useQueryClient } from "@tanstack/react-query";
 import { Braces, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Download, List, Plus, RefreshCw, Table2, Trash2, Upload, Wand2 } from "lucide-react";
@@ -20,7 +20,8 @@ import { EMPTY_QUERY, pushHistory, useDocuments, type QueryState } from "./use-d
 type View = "list" | "json" | "table";
 
 export function DocumentsPanel({ cid, db, coll, role, readonly }: { cid: string; db: string; coll: string; role: Role | null; readonly: boolean }) {
-  const scope = { cid, db, coll };
+  // Stable references so memoized document cards don't re-render on every panel update.
+  const scope = useMemo(() => ({ cid, db, coll }), [cid, db, coll]);
   const [q, setQ] = useState<QueryState>(EMPTY_QUERY);
   const [page, setPage] = useState(0);
   const [view, setViewState] = useState<View>("list");
@@ -39,15 +40,21 @@ export function DocumentsPanel({ cid, db, coll, role, readonly }: { cid: string;
   const [exp, setExp] = useState(false);
   const [imp, setImp] = useState(false);
   const qc = useQueryClient();
-  const { docs, count, skip } = useDocuments(cid, db, coll, q, page);
+  const [exact, setExact] = useState(false);
+  useEffect(() => setExact(false), [q.filter]);
+  const { docs, count, skip } = useDocuments(cid, db, coll, q, page, exact);
   const canEdit = can(role, "editor") && !readonly;
 
   const run = useCallback((next: QueryState) => {
+    // A new query gets a new cache key and fetches by itself; only re-running the same query
+    // needs an explicit refetch (invalidating always also re-fetched the old query for nothing).
+    const same = JSON.stringify(next) === JSON.stringify(q) && page === 0;
     setQ(next);
     setPage(0);
     pushHistory(cid, db, coll, next);
-    void qc.invalidateQueries({ queryKey: ["docs", cid, db, coll] });
-  }, [cid, db, coll, qc]);
+    if (same) void qc.invalidateQueries({ queryKey: ["docs", cid, db, coll, next, 0] });
+  }, [cid, db, coll, qc, q, page]);
+  const onClone = useCallback((t: string) => setInsert(t), []);
 
   const refresh = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ["docs", cid, db, coll] });
@@ -56,10 +63,12 @@ export function DocumentsPanel({ cid, db, coll, role, readonly }: { cid: string;
   }, [cid, db, coll, qc]);
 
   const list = docs.data?.docs ?? [];
+  const partial = useMemo(() => new Set(docs.data?.partial ?? []), [docs.data]);
   const total = count.data?.count ?? null;
   const from = list.length ? skip + 1 : 0;
   const to = skip + list.length;
-  const hasNext = total === null ? list.length === q.limit : to < total;
+  const capped = !!count.data?.capped;
+  const hasNext = total === null || capped ? list.length === q.limit : to < total;
 
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
@@ -85,7 +94,10 @@ export function DocumentsPanel({ cid, db, coll, role, readonly }: { cid: string;
           <div className="flex h-7 items-center rounded-md border border-border-strong">
             <span className="whitespace-nowrap px-2.5 text-[12px] tabular-nums text-fg">
               {formatNumber(from)}–{formatNumber(to)} <span className="text-fg-subtle">of</span>{" "}
-              {count.isLoading ? "…" : total === null ? (count.data?.timedOut ? "many" : "?") : `${count.data?.estimated ? "~" : ""}${formatNumber(total)}`}
+              {count.isLoading ? "…" : total === null ? (count.data?.timedOut ? "many" : "?") : capped ? (
+                <button onClick={() => setExact(true)} title="More than 10,000 match. Click to count them all (can be slow on big collections)." className="underline decoration-dotted underline-offset-2 hover:text-accent">{formatNumber(total)}+</button>
+              ) : `${count.data?.estimated ? "~" : ""}${formatNumber(total)}`}
+              {exact && count.isFetching && " …"}
             </span>
             <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} title="Previous page" className="flex h-full w-7 items-center justify-center border-l text-fg-muted hover:bg-bg-muted disabled:opacity-40"><ChevronLeft className="h-4 w-4" /></button>
             <button disabled={!hasNext} onClick={() => setPage((p) => p + 1)} title="Next page" className="flex h-full w-7 items-center justify-center border-l text-fg-muted hover:bg-bg-muted disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
@@ -121,7 +133,7 @@ export function DocumentsPanel({ cid, db, coll, role, readonly }: { cid: string;
           <DocumentTable docs={list} onOpen={() => setView("list")} storageKey={`ma-colw:${cid}:${db}:${coll}`} />
         ) : (
           <FoldProvider command={fold}>
-            <VirtualList docs={list} render={(d) => <DocumentCard doc={d} scope={scope} canEdit={canEdit} mode={view} onChanged={refresh} onClone={(t) => setInsert(t)} />} />
+            <VirtualList docs={list} render={(d, i) => <DocumentCard doc={d} partial={partial.has(i)} scope={scope} canEdit={canEdit} mode={view} onChanged={refresh} onClone={onClone} />} />
           </FoldProvider>
         )}
       </div>
@@ -136,7 +148,7 @@ export function DocumentsPanel({ cid, db, coll, role, readonly }: { cid: string;
 }
 
 /** Variable-height virtualized list: only on-screen documents are rendered. */
-function VirtualList({ docs, render }: { docs: Document[]; render: (d: Document) => React.ReactNode }) {
+function VirtualList({ docs, render }: { docs: Document[]; render: (d: Document, i: number) => React.ReactNode }) {
   const parent = useRef<HTMLDivElement>(null);
   const v = useVirtualizer({ count: docs.length, getScrollElement: () => parent.current, estimateSize: () => 150, overscan: 4, gap: 6 });
   return (
@@ -144,7 +156,7 @@ function VirtualList({ docs, render }: { docs: Document[]; render: (d: Document)
       <div style={{ height: v.getTotalSize(), position: "relative" }}>
         {v.getVirtualItems().map((it) => (
           <div key={it.key} data-index={it.index} ref={v.measureElement} style={{ position: "absolute", top: 0, left: 0, right: 0, transform: `translateY(${it.start}px)` }}>
-            {render(docs[it.index])}
+            {render(docs[it.index], it.index)}
           </div>
         ))}
       </div>

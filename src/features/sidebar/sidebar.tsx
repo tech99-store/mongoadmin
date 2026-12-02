@@ -2,7 +2,7 @@
 import { LeafMark } from "@/components/brand-mark";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 /** Window event asking the tree to open down to the current page. */
 const REVEAL = "ma-reveal";
@@ -18,7 +18,7 @@ import { ACCENTS, HEX_RE, useTheme, type AccentKey } from "@/features/shell/them
 import { Spinner } from "@/components/ui/misc";
 import { CreateDatabaseDialog } from "./create-dialogs";
 import { DangerDialog } from "@/features/danger/danger-dialog";
-import { useSplit } from "@/features/split/split-store";
+import { useSplitActions } from "@/features/split/split-store";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { colorOf } from "./connection-colors";
 
@@ -35,6 +35,8 @@ export function Sidebar() {
   const [confirmOut, setConfirmOut] = useState(false);
   const isAdmin = !!me.data?.user.isAdmin;
   const count = me.data?.connections.length ?? 0;
+  // Typing stays instant; the tree filters at lower priority (React can interrupt it for the next key).
+  const deferredFilter = useDeferredValue(filter.trim().toLowerCase());
 
   const treeRef = useRef<HTMLDivElement>(null);
   /** Open the tree down to the page that is open, then scroll to it and flash it. */
@@ -108,7 +110,7 @@ export function Sidebar() {
             No connections yet. {isAdmin ? <Link className="text-accent underline" href="/admin/connections?new=1">Add one</Link> : "Ask an admin for access."}
           </p>
         )}
-        {me.data?.connections.map((c) => <ConnectionNode key={`${c.id}-${collapseKey}`} conn={c} filter={filter.trim().toLowerCase()} />)}
+        {me.data?.connections.map((c) => <ConnectionNode key={`${c.id}-${collapseKey}`} conn={c} filter={deferredFilter} />)}
       </div>
 
       {/* Footer: quick actions, then the signed-in user */}
@@ -331,6 +333,8 @@ function ConnectionNode({ conn, filter }: { conn: Me["connections"][number]; fil
   );
 }
 
+const SHOW = 200;
+
 const DbNode = memo(function DbNode({ cid, db, forceOpen, activeDb, activeColl }: { cid: string; db: { name: string; sizeOnDisk: number; canDestroy?: boolean; collections: { name: string; type: string }[] }; forceOpen: boolean; activeDb?: string; activeColl?: string }) {
   const isActive = activeDb !== undefined && decodeURIComponent(activeDb) === db.name;
   const [open, setOpen] = useState(isActive);
@@ -338,7 +342,15 @@ const DbNode = memo(function DbNode({ cid, db, forceOpen, activeDb, activeColl }
   const enc = encodeURIComponent;
   const qc = useQueryClient();
   const [danger, setDanger] = useState<{ action: "wipe" | "drop"; coll?: string } | null>(null);
-  const split = useSplit();
+  const split = useSplitActions();
+  // Databases with thousands of collections: render the first rows, more on request (the open one is always shown).
+  const [limit, setLimit] = useState(SHOW);
+  const activeName = isActive && activeColl !== undefined ? decodeURIComponent(activeColl) : undefined;
+  const colls = useMemo(() => {
+    const head = db.collections.slice(0, limit);
+    const cur = activeName !== undefined && !head.some((c) => c.name === activeName) ? db.collections.find((c) => c.name === activeName) : undefined;
+    return cur ? [...head, cur] : head;
+  }, [db.collections, limit, activeName]);
   const router = useRouter();
   useEffect(() => {
     const on = () => { if (isActive) setOpen(true); };
@@ -363,7 +375,7 @@ const DbNode = memo(function DbNode({ cid, db, forceOpen, activeDb, activeColl }
       {danger && <DangerDialog cid={cid} db={db.name} coll={danger.coll} action={danger.action} onClose={() => setDanger(null)} />}
       {show && (
         <div>
-          {db.collections.map((c) => {
+          {colls.map((c) => {
             const on = isActive && activeColl !== undefined && decodeURIComponent(activeColl) === c.name;
             return (
               <div key={c.name} data-current={on ? "deep" : undefined} className={cn("group/db relative flex h-7 items-center pr-1 text-[13px]", on ? "bg-accent-soft font-medium text-accent" : "text-fg hover:bg-bg-muted")}>
@@ -392,6 +404,11 @@ const DbNode = memo(function DbNode({ cid, db, forceOpen, activeDb, activeColl }
               </div>
             );
           })}
+          {db.collections.length > limit && (
+            <button onClick={() => setLimit((n) => n + SHOW * 2)} className="h-7 pl-[50px] text-[11.5px] text-accent hover:underline">
+              Show {Math.min(SHOW * 2, db.collections.length - limit)} more of {db.collections.length - limit}
+            </button>
+          )}
           {db.collections.length === 0 && <p className="py-1 pl-[50px] text-[11px] text-fg-subtle">No collections</p>}
         </div>
       )}

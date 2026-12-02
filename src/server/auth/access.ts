@@ -4,6 +4,15 @@ import { ROLE_RANK, users, type Role, type UserRow } from "@/server/users/repo";
 import { currentUser } from "./session";
 import { ensureSuperAdmin } from "@/server/users/repo";
 
+// The user row is loaded fresh for each request, so caching by that object = once per request.
+// The tree route checks every database; without this it ran 2 SQLite queries per database.
+const grantCache = new WeakMap<UserRow, ReturnType<typeof users.grants>>();
+function grantsOf(user: UserRow) {
+  let g = grantCache.get(user);
+  if (!g) { g = users.grants(user.id); grantCache.set(user, g); }
+  return g;
+}
+
 export async function requireUser(): Promise<UserRow> {
   await ensureSuperAdmin();
   const u = await currentUser();
@@ -21,7 +30,7 @@ export async function requireAdmin(): Promise<UserRow> {
 export function roleFor(user: UserRow, connectionId: string, db?: string): Role | null {
   if (user.is_super_admin || user.is_admin) return "admin";
   let best: Role | null = null;
-  for (const g of users.grants(user.id)) {
+  for (const g of grantsOf(user)) {
     if (g.connection_id !== connectionId) continue;
     if (g.db !== "*" && db !== undefined && g.db !== db) continue;
     if (g.db !== "*" && db === undefined) {
@@ -36,7 +45,7 @@ export function roleFor(user: UserRow, connectionId: string, db?: string): Role 
 export function visibleDbs(user: UserRow, connectionId: string): "*" | Set<string> {
   if (user.is_super_admin || user.is_admin) return "*";
   const set = new Set<string>();
-  for (const g of users.grants(user.id)) {
+  for (const g of grantsOf(user)) {
     if (g.connection_id !== connectionId) continue;
     if (g.db === "*") return "*";
     set.add(g.db);
@@ -55,5 +64,5 @@ export async function requireRole(connectionId: string, db: string | undefined, 
 /** May this user wipe or drop `db`? App admins always; others only with an explicit grant flag. */
 export function canDestroy(user: UserRow, connectionId: string, db: string): boolean {
   if (user.is_super_admin || user.is_admin) return true;
-  return users.grants(user.id).some((g) => g.connection_id === connectionId && (g.db === "*" || g.db === db) && g.can_destroy);
+  return grantsOf(user).some((g) => g.connection_id === connectionId && (g.db === "*" || g.db === db) && g.can_destroy);
 }

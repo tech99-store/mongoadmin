@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { useQuery } from "@tanstack/react-query";
 import { Eye, Plus, Table2, Trash2 } from "lucide-react";
 import { api, enc } from "@/lib/api";
-import { useMe, useTree, can } from "@/features/shell/use-me";
+import { useMe, useTree, useDbCollStats, can, type CollStat } from "@/features/shell/use-me";
 import { PageHeader } from "@/features/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { ErrorBox, Spinner } from "@/components/ui/misc";
@@ -24,6 +25,11 @@ export default function DatabasePage() {
   const [create, setCreate] = useState(false);
   const [drop, setDrop] = useState<string | null>(null);
   const isAdmin = can(info?.role, "admin");
+  const all = useDbCollStats(p.cid, db, !!info);
+  const scroller = useRef<HTMLDivElement>(null);
+  const colls = info?.collections ?? [];
+  // Only rows on screen are rendered, so databases with thousands of collections stay smooth.
+  const rows = useVirtualizer({ count: colls.length, getScrollElement: () => scroller.current, estimateSize: () => 37, overscan: 12 });
 
   return (
     <>
@@ -31,7 +37,7 @@ export default function DatabasePage() {
         crumbs={[{ label: conn?.name ?? "…", href: `/c/${p.cid}` }, { label: db }]}
         actions={isAdmin && <Button variant="primary" onClick={() => setCreate(true)}><Plus className="h-3.5 w-3.5" />Create collection</Button>}
       />
-      <div className="scrollbar-thin flex-1 overflow-auto p-4">
+      <div ref={scroller} className="scrollbar-thin flex-1 overflow-auto p-4">
         {stats.data && (
           <div className="mb-4 grid grid-cols-2 overflow-hidden rounded-lg border bg-panel sm:grid-cols-4 lg:grid-cols-7">
             <Stat label="Collections" value={formatNumber(stats.data.collections)} />
@@ -50,9 +56,16 @@ export default function DatabasePage() {
             <div className="grid grid-cols-[minmax(160px,1fr)_repeat(5,110px)_36px] items-center border-b bg-bg-subtle px-3 py-2 text-[11px] font-medium text-fg-subtle">
               <span>Collection</span><span className="text-right">Documents</span><span className="text-right">Avg size</span><span className="text-right">Storage</span><span className="text-right">Indexes</span><span className="text-right">Index size</span><span />
             </div>
-            {info.collections.map((c) => (
-              <CollRow key={c.name} cid={p.cid} db={db} name={c.name} type={c.type} canDrop={!!info.canDestroy && !c.name.startsWith("system.")} onDrop={() => setDrop(c.name)} />
-            ))}
+            <div style={{ height: rows.getTotalSize(), position: "relative" }}>
+              {rows.getVirtualItems().map((r) => {
+                const c = colls[r.index];
+                return (
+                  <div key={c.name} style={{ position: "absolute", top: 0, left: 0, right: 0, height: r.size, transform: `translateY(${r.start}px)` }}>
+                    <CollRow cid={p.cid} db={db} name={c.name} type={c.type} stats={all.data?.[c.name]} loading={all.isLoading} canDrop={!!info.canDestroy && !c.name.startsWith("system.")} onDrop={() => setDrop(c.name)} />
+                  </div>
+                );
+              })}
+            </div>
             {info.collections.length === 0 && <p className="px-3 py-8 text-center text-[12.5px] text-fg-muted">No collections yet.</p>}
           </div>
         )}
@@ -72,17 +85,11 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function CollRow({ cid, db, name, type, canDrop, onDrop }: { cid: string; db: string; name: string; type: string; canDrop: boolean; onDrop: () => void }) {
+function CollRow({ cid, db, name, type, stats, loading, canDrop, onDrop }: { cid: string; db: string; name: string; type: string; stats?: CollStat; loading: boolean; canDrop: boolean; onDrop: () => void }) {
   const isView = type === "view";
-  const s = useQuery({
-    queryKey: ["collstats", cid, db, name],
-    queryFn: () => api<Record<string, number>>(`/api/c/${cid}/${enc(db)}/${enc(name)}/stats`),
-    enabled: !isView,
-    staleTime: 60_000,
-  });
-  const v = (f: (d: Record<string, number>) => string) => (isView ? "—" : s.data ? f(s.data) : "…");
+  const v = (f: (d: CollStat) => string) => (isView ? "—" : stats ? f(stats) : loading ? "…" : "—");
   return (
-    <div className="group relative grid grid-cols-[minmax(160px,1fr)_repeat(5,110px)_36px] items-center border-b px-3 py-2 text-[12.5px] tabular-nums last:border-b-0 hover:bg-bg-subtle">
+    <div className="group relative grid h-full grid-cols-[minmax(160px,1fr)_repeat(5,110px)_36px] items-center border-b px-3 text-[12.5px] tabular-nums hover:bg-bg-subtle">
       <Link href={`/c/${cid}/${enc(db)}/${enc(name)}`} className="absolute inset-0" aria-label={name} />
       <span className="flex min-w-0 items-center gap-2">
         {isView ? <Eye className="h-3.5 w-3.5 shrink-0 text-fg-subtle" /> : <Table2 className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />}

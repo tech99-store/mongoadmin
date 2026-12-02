@@ -3,9 +3,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { ChevronRight, Database, Eye, Plus, Table2, Trash2 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { api, enc } from "@/lib/api";
-import { useMe, useTree, can } from "@/features/shell/use-me";
+import { enc } from "@/lib/api";
+import { useMe, useTree, useDbCollStats, can } from "@/features/shell/use-me";
 import { PageHeader } from "@/features/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { ErrorBox, Spinner } from "@/components/ui/misc";
@@ -80,7 +79,7 @@ export default function ConnectionPage() {
                           <div className="grid grid-cols-[minmax(140px,1fr)_repeat(5,92px)] gap-x-2 border-b bg-bg-subtle px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-fg-subtle">
                             <span>Collection</span><span className="text-right">Docs</span><span className="text-right">Avg size</span><span className="text-right">Storage</span><span className="text-right">Indexes</span><span className="text-right">Index size</span>
                           </div>
-                          {d.collections.map((c) => <CollLine key={c.name} cid={cid} db={d.name} name={c.name} type={c.type} />)}
+                          <DbColls cid={cid} db={d.name} collections={d.collections} />
                           {d.collections.length === 0 && <p className="px-3 py-2.5 text-[11.5px] text-fg-subtle">No collections</p>}
                         </div>
                       </div>
@@ -108,16 +107,18 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** One collection inside an expanded database row; stats load only when shown. */
-function CollLine({ cid, db, name, type }: { cid: string; db: string; name: string; type: string }) {
+/** Collections of an expanded database row; all their stats come from one request. */
+function DbColls({ cid, db, collections }: { cid: string; db: string; collections: { name: string; type: string }[] }) {
+  const all = useDbCollStats(cid, db);
+  const [limit, setLimit] = useState(200);
+  return <>{collections.slice(0, limit).map((c) => <CollLine key={c.name} cid={cid} db={db} name={c.name} type={c.type} s={all.data?.[c.name] as unknown as Record<string, number> | undefined} loading={all.isLoading} />)}
+    {collections.length > limit && <button onClick={() => setLimit((n) => n + 400)} className="px-3 py-1.5 text-[11.5px] text-accent hover:underline">Show {Math.min(400, collections.length - limit)} more of {collections.length - limit}</button>}
+  </>;
+}
+
+function CollLine({ cid, db, name, type, s, loading }: { cid: string; db: string; name: string; type: string; s?: Record<string, number>; loading: boolean }) {
   const isView = type === "view";
-  const s = useQuery({
-    queryKey: ["collstats", cid, db, name],
-    queryFn: () => api<Record<string, number>>(`/api/c/${cid}/${enc(db)}/${enc(name)}/stats`),
-    enabled: !isView,
-    staleTime: 60_000,
-  });
-  const v = (f: (d: Record<string, number>) => string) => (isView ? "—" : s.data ? f(s.data) : "…");
+  const v = (f: (d: Record<string, number>) => string) => (isView ? "—" : s ? f(s) : loading ? "…" : "—");
   return (
     <Link href={`/c/${cid}/${enc(db)}/${enc(name)}`} className="group grid grid-cols-[minmax(140px,1fr)_repeat(5,92px)] items-center gap-x-2 border-b px-3 py-1.5 text-[12px] tabular-nums last:border-b-0 hover:bg-accent-soft/60">
       <span className="flex min-w-0 items-center gap-1.5">

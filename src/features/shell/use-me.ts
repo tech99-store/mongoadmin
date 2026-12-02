@@ -39,3 +39,15 @@ export function useDbRole(cid: string, db: string): Role | null {
   const tree = useTree(cid);
   return tree.data?.databases.find((d) => d.name === db)?.role ?? null;
 }
+
+export interface CollStat { count: number; avgObjSize: number; storageSize: number; nindexes: number; totalIndexSize: number }
+
+/** Stats of every collection in a database, one request. */
+export function useDbCollStats(cid: string, db: string, enabled = true) {
+  return useQuery({
+    queryKey: ["collstats", cid, db, "*all"],
+    queryFn: () => api<Record<string, CollStat>>(`/api/c/${cid}/${encodeURIComponent(db)}/collstats`),
+    enabled,
+    staleTime: 60_000,
+  });
+}

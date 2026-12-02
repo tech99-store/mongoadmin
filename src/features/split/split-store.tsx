@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 
 export interface SplitPane { id: string; cid: string; db: string; coll: string }
@@ -24,6 +24,10 @@ interface SplitCtx {
 }
 const Ctx = createContext<SplitCtx>({ panes: [], open: () => {}, close: () => {}, closeAll: () => {}, countFor: () => 0, forget: () => {}, mainAt: 0, reorder: () => {} });
 
+/** Stable actions only: components that just open panes (sidebar rows) never re-render on pane changes. */
+type Actions = Pick<SplitCtx, "open" | "close" | "closeAll" | "forget" | "reorder">;
+const ActionsCtx = createContext<Actions>({ open: () => {}, close: () => {}, closeAll: () => {}, forget: () => {}, reorder: () => {} });
+
 const KEY = "ma-split-tabs";
 const MAX = 6;
 
@@ -33,6 +37,9 @@ const MAX = 6;
  */
 export function SplitProvider({ children }: { children: ReactNode }) {
   const tab = usePathname();
+  // Actions read the current tab from a ref, so their identity never changes.
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
   const [byTab, setByTab] = useState<ByTab>({});
   const [mainAtBy, setMainAtBy] = useState<MainAt>({});
   useEffect(() => {
@@ -54,25 +61,32 @@ export function SplitProvider({ children }: { children: ReactNode }) {
   }), []);
 
   const open = useCallback((p: Omit<SplitPane, "id">) => update((cur) => {
+    const tab = tabRef.current;
     const list = cur[tab] ?? [];
     if (list.some((x) => x.cid === p.cid && x.db === p.db && x.coll === p.coll)) return cur;
     return { ...cur, [tab]: [...list, { ...p, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` }].slice(-MAX) };
-  }), [tab, update]);
-  const close = useCallback((id: string) => update((cur) => ({ ...cur, [tab]: (cur[tab] ?? []).filter((x) => x.id !== id) })), [tab, update]);
-  const closeAll = useCallback(() => { update((cur) => ({ ...cur, [tab]: [] })); setMain(tab, 0); }, [tab, update, setMain]);
+  }), [update]);
+  const close = useCallback((id: string) => update((cur) => ({ ...cur, [tabRef.current]: (cur[tabRef.current] ?? []).filter((x) => x.id !== id) })), [update]);
+  const closeAll = useCallback(() => { const tab = tabRef.current; update((cur) => ({ ...cur, [tab]: [] })); setMain(tab, 0); }, [update, setMain]);
   const forget = useCallback((path: string) => { update((cur) => ({ ...cur, [path]: [] })); setMain(path, 0); }, [update, setMain]);
   const reorder = useCallback((order: string[]) => {
+    const tab = tabRef.current;
     update((cur) => {
       const byId = new Map((cur[tab] ?? []).map((x) => [x.id, x]));
       return { ...cur, [tab]: order.filter((id) => id !== "main").map((id) => byId.get(id)!).filter(Boolean) };
     });
     setMain(tab, Math.max(0, order.indexOf("main")));
-  }, [tab, update, setMain]);
+  }, [update, setMain]);
   const countFor = useCallback((path: string) => byTab[path]?.length ?? 0, [byTab]);
 
-  const panes = byTab[tab] ?? [];
+  const panes = useMemo(() => byTab[tab] ?? [], [byTab, tab]);
   const mainAt = Math.min(mainAtBy[tab] ?? 0, panes.length);
-  return <Ctx.Provider value={{ panes, open, close, closeAll, countFor, forget, mainAt, reorder }}>{children}</Ctx.Provider>;
+  const actions = useMemo(() => ({ open, close, closeAll, forget, reorder }), [open, close, closeAll, forget, reorder]);
+  const value = useMemo(() => ({ panes, countFor, mainAt, ...actions }), [panes, countFor, mainAt, actions]);
+  return <ActionsCtx.Provider value={actions}><Ctx.Provider value={value}>{children}</Ctx.Provider></ActionsCtx.Provider>;
 }
 
 export const useSplit = () => useContext(Ctx);
+export const useSplitActions = () => useContext(ActionsCtx);
+/** True while this tab has panes open side by side (re-renders only when that flips). */
+export function useSplitOpen() { return useContext(Ctx).panes.length > 0; }

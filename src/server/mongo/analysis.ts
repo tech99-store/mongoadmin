@@ -74,6 +74,22 @@ export async function collStats(coll: Collection) {
   };
 }
 
+/** Stats for every collection of a database in one call (bounded parallelism, views skipped). */
+export async function allCollStats(db: Db) {
+  const colls = (await db.listCollections({}, { nameOnly: false, authorizedCollections: true }).toArray()).filter((c) => c.type !== "view");
+  const out: Record<string, Awaited<ReturnType<typeof collStats>>> = {};
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(16, colls.length) }, async () => {
+      while (i < colls.length) {
+        const name = colls[i++].name;
+        out[name] = await collStats(db.collection(name)).catch(() => ({ count: 0, size: 0, avgObjSize: 0, storageSize: 0, totalIndexSize: 0, nindexes: 0, capped: false, freeStorageSize: 0 }));
+      }
+    }),
+  );
+  return out;
+}
+
 export async function dbStats(db: Db) {
   const s = await db.command({ dbStats: 1, scale: 1 });
   return {
