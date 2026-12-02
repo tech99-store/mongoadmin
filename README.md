@@ -4,12 +4,12 @@
 
 **A self-hosted MongoDB admin you can share with your team — Compass-style UI, real users and roles, one command to run.**
 
-[![npm](https://img.shields.io/npm/v/@tech99/mongoadmin?color=0f766e)](https://www.npmjs.com/package/@tech99/mongoadmin)
+[![npm](https://img.shields.io/npm/v/@tech99-store/mongoadmin?color=0f766e)](https://www.npmjs.com/package/@tech99-store/mongoadmin)
 [![license](https://img.shields.io/badge/license-MIT-0f766e)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A5%2022.13-0f766e)](https://nodejs.org)
 
 ```bash
-npx @tech99/mongoadmin
+npx @tech99-store/mongoadmin
 ```
 
 ![MongoAdmin — documents view](https://raw.githubusercontent.com/tech99-store/mongoadmin/main/docs/screenshots/documents.jpg)
@@ -36,7 +36,7 @@ MongoAdmin runs **once on your server** and everyone uses it in the browser:
 Requires **Node.js 22.13 or newer** and a MongoDB you can reach.
 
 ```bash
-npx @tech99/mongoadmin
+npx @tech99-store/mongoadmin
 ```
 
 On the first run it creates a super admin and prints the login:
@@ -58,7 +58,7 @@ Open the URL, sign in, add a connection (`mongodb://…` or `mongodb+srv://…`)
 MONGOADMIN_ADMIN_EMAIL=you@company.com \
 MONGOADMIN_ADMIN_PASSWORD='a-long-password' \
 MONGOADMIN_SECRET="$(openssl rand -hex 32)" \
-npx @tech99/mongoadmin --host 0.0.0.0 --port 3000 --data-dir /var/lib/mongoadmin
+npx @tech99-store/mongoadmin --host 0.0.0.0 --port 3000 --data-dir /var/lib/mongoadmin
 ```
 
 Put it behind HTTPS (Nginx, Caddy, Traefik, Coolify…). Session cookies are `Secure` when not running on localhost.

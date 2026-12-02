@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * MongoAdmin launcher: `npx @tech99/mongoadmin [--port 3000] [--host 0.0.0.0] [--data-dir ./mongoadmin-data]`
+ * MongoAdmin launcher: `npx @tech99-store/mongoadmin [--port 3000] [--host 0.0.0.0] [--data-dir ./mongoadmin-data]`
  *
  * Runs the prebuilt Next.js app in production mode. On first run without
  * MONGOADMIN_ADMIN_EMAIL / MONGOADMIN_ADMIN_PASSWORD / MONGOADMIN_SECRET, it generates

@@ -1,5 +1,5 @@
 {
-  "name": "@tech99/mongoadmin",
+  "name": "@tech99-store/mongoadmin",
   "version": "0.1.0",
   "scripts": {
     "dev": "next dev --turbopack",
@@ -50,7 +50,7 @@
     "tailwindcss": "^4",
     "typescript": "^5"
   },
-  "description": "Self-hosted MongoDB admin with a Compass-style UI, users and per-database roles. One command: npx @tech99/mongoadmin",
+  "description": "Self-hosted MongoDB admin with a Compass-style UI, users and per-database roles. One command: npx @tech99-store/mongoadmin",
   "license": "MIT",
   "type": "module",
   "bin": {
