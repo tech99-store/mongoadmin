@@ -64,6 +64,15 @@ async function collOf(ctx: ToolCtx, a: { connection_id: string; database: string
   return (await scope(ctx, a.connection_id, a.database, min)).collection(a.collection);
 }
 
+/** Shell-text pipeline; a cut-off string gets an error the model can act on. */
+async function pipelineText(t: string) {
+  try {
+    return await shellValue<Document[]>(t, "pipeline");
+  } catch {
+    throw badRequest(`The pipeline text is incomplete or invalid (${t.length} characters received). Send the whole pipeline as a JSON array of stages.`);
+  }
+}
+
 export const TOOLS: ToolDef[] = [
   tool({
     name: "list_connections",
@@ -140,10 +149,14 @@ export const TOOLS: ToolDef[] = [
   tool({
     name: "aggregate",
     description: `Run a read-only aggregation pipeline (no $out / $merge). At most ${MAX_DOCS} results. Good for group-by, totals and joins.`,
-    shape: { connection_id: conn, database: dbArg, collection: collArg, pipeline: z.string().describe("Pipeline array in shell syntax, e.g. [{ $group: { _id: '$city', n: { $sum: 1 } } }]") },
+    shape: {
+      connection_id: conn, database: dbArg, collection: collArg,
+      pipeline: z.union([z.array(z.record(z.string(), z.unknown())), z.string()])
+        .describe("Pipeline as a JSON array of stages (preferred), e.g. [{\"$group\": {\"_id\": \"$city\", \"n\": {\"$sum\": 1}}}], or the same as a shell-syntax string"),
+    },
     async run(ctx, a) {
       const c = await collOf(ctx, a);
-      const p = await shellValue<Document[]>(a.pipeline, "pipeline");
+      const p = typeof a.pipeline === "string" ? await pipelineText(a.pipeline) : (EJSON.deserialize(a.pipeline as unknown as Document) as unknown as Document[]);
       if (!Array.isArray(p)) throw badRequest("Pipeline must be an array");
       if (hasWriteStage(p)) throw forbidden("$out and $merge are not allowed here");
       return c.aggregate([...p, { $limit: MAX_DOCS }], { maxTimeMS: 60_000, allowDiskUse: true }).toArray();

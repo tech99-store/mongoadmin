@@ -29,6 +29,7 @@ MongoAdmin runs **once on your server** and everyone uses it in the browser:
 - 🧾 **Audit log** of every login, edit, delete, drop, import and shell command.
 - 🧭 **Compass-style UI** — documents, aggregations, schema, indexes, validation, explain plans, shell, performance.
 - ⚡ **Fast on big collections** — paged queries, virtualised lists, counts that never block the page (tested on 500,000 documents: a page loads in ~5 ms).
+- ✨ **Ask AI about your data** — a chat that reads with your permissions, and an **MCP server** so Claude, Cursor and VS Code can query your databases. Use your own key, Ollama or a model on your own server, so production data never leaves your servers.
 - 📦 **One process, nothing else to install.** Its own data (users, roles, connections, audit log) lives in a small SQLite file next to it.
 
 ## Quick start
@@ -108,10 +109,32 @@ If the admin email, password or secret are not set, they are generated on first 
 <td><b>Performance</b> — live operations / connections / network / memory charts and active operations you can kill.<br><br><img src="https://raw.githubusercontent.com/tech99-store/mongoadmin/main/docs/screenshots/performance.jpg" alt="Performance"></td>
 </tr>
 <tr>
+<td><b>Side by side</b> — open more collections next to the one you are on (1 = full width, 2 = halves, 3 = thirds, more scroll). Drag a header to swap panes, drag dividers to resize.<br><br><img src="https://raw.githubusercontent.com/tech99-store/mongoadmin/main/docs/screenshots/split-view.jpg" alt="Collections side by side"></td>
 <td><b>Users &amp; roles</b> — create users, give roles per connection and database, disable or delete them.<br><br><img src="https://raw.githubusercontent.com/tech99-store/mongoadmin/main/docs/screenshots/users-roles.jpg" alt="Users and roles"></td>
-<td><b>Also included</b><br>• Validation rules (JSON Schema) with a pass / fail preview on sample documents<br>• Explain plans (visual tree + raw)<br>• Import JSON / NDJSON / CSV, streamed export to JSON / CSV<br>• Workspace tabs, light &amp; dark mode, per-connection colours<br>• Audit log</td>
+</tr>
+<tr>
+<td><b>Databases at a glance</b> — every database with its collections, document counts, sizes and indexes, loaded in one request even with thousands of collections.<br><br><img src="https://raw.githubusercontent.com/tech99-store/mongoadmin/main/docs/screenshots/connection.jpg" alt="Databases overview"></td>
+<td><b>Also included</b><br>• Validation rules (JSON Schema) with a pass / fail preview on sample documents<br>• Explain plans (visual tree + raw)<br>• Import JSON / NDJSON / CSV, streamed export to JSON / CSV<br>• Workspace tabs, light &amp; dark mode, accent colours, per-connection colours<br>• Audit log with a detail panel<br>• Wipe / delete protected by permission, one-time code and admin approval</td>
 </tr>
 </table>
+
+## AI chat and MCP
+
+<table>
+<tr>
+<td width="50%"><b>Ask AI</b> — press <kbd>⌘I</kbd> and ask in plain words ("top 5 cities by revenue from delivered orders"). The AI runs real queries with <b>your</b> role, shows every step it took, and any change waits for your <b>Confirm</b>. One tab per conversation, each about its own database.<br><br><img src="https://raw.githubusercontent.com/tech99-store/mongoadmin/main/docs/screenshots/ai-chat.jpg" alt="Ask AI chat"></td>
+<td width="50%"><b>Your models, your rules</b> — Claude, OpenAI, Grok, Gemini, OpenRouter with your own key, <b>Ollama</b>, or any OpenAI-compatible server you host (vLLM, LM Studio, LiteLLM…). Per connection, admins choose <i>Off</i>, <i>Local models only</i> (default for production) or <i>Any AI</i>.<br><br><img src="https://raw.githubusercontent.com/tech99-store/mongoadmin/main/docs/screenshots/ai-settings.jpg" alt="AI models and connection rules"></td>
+</tr>
+</table>
+
+**MCP server** — create a personal token on the AI page, then connect your AI tool. It gets the same read access you have (never writes):
+
+```bash
+claude mcp add --transport http mongo-admin https://your-host/api/mcp \
+  --header "Authorization: Bearer ma_…"
+```
+
+Ready-made config for Cursor, VS Code and Claude Desktop is on the AI page. The model contract and setup details are in [`src/mcp/README.md`](src/mcp/README.md).
 
 ## Security
 
@@ -148,6 +171,7 @@ bin/mongoadmin.mjs  the `npx` launcher
 ## Roadmap
 
 - [ ] One-time codes (email or authenticator app) and Google sign-in, configurable per environment
+- [ ] OAuth sign-in for the MCP server, so Claude.ai and ChatGPT connectors can use it
 - [ ] Docker image
 - [ ] Field-level editing in the list view
 - [ ] Server-side saved queries shared across a team
