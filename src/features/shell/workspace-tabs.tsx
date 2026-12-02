@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Activity, Home, Plus, Shield, Table2, Terminal, X, Database, Server, Braces, Columns2 } from "lucide-react";
+import { Activity, Home, Plus, Shield, Sparkles, Table2, Terminal, X, Database, Server, Braces, Columns2 } from "lucide-react";
+import { AI_STATE, AI_TOGGLE } from "@/mcp/ui/chat-panel";
 import { cn } from "@/lib/utils";
 import { useMe } from "./use-me";
 import { useSplit } from "@/features/split/split-store";
@@ -15,6 +16,7 @@ function describe(path: string, connName: (id: string) => string | undefined): T
   const seg = path.split("/").filter(Boolean).map(decodeURIComponent);
   if (seg.length === 0) return { path: "/", title: "Welcome", kind: "welcome" };
   if (seg[0] === "queries") return { path, title: "My Queries", kind: "queries" };
+  if (seg[0] === "ai") return { path, title: "AI", kind: "admin" };
   if (seg[0] === "admin") return { path, title: seg[1] === "users" ? "Users & roles" : seg[1] === "audit" ? "Audit log" : "Connections", kind: "admin" };
   if (seg[0] !== "c" || !seg[1]) return null;
   const conn = connName(seg[1]) ?? "…";
@@ -74,7 +76,8 @@ export function WorkspaceTabs() {
 
   const query = sp.toString();
   return (
-    <div className="scrollbar-thin flex h-10 shrink-0 items-stretch overflow-x-auto border-b bg-bg-subtle pl-1">
+    <div className="flex h-10 shrink-0 items-stretch border-b bg-bg-subtle">
+    <div className="scrollbar-thin flex min-w-0 flex-1 items-stretch overflow-x-auto pl-1">
       {tabs.map((t) => {
         const active = t.path === current;
         return (
@@ -109,6 +112,38 @@ export function WorkspaceTabs() {
       <Link href="/" className="my-auto ml-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted hover:bg-bg-muted hover:text-fg" title="New tab">
         <Plus className="h-4 w-4" />
       </Link>
+    </div>
+      <AiButton />
+    </div>
+  );
+}
+
+/** Always-visible chat toggle at the right end of the tab bar (also ⌘I / Ctrl+I). */
+function AiButton() {
+  const [open, setOpen] = useState(false);
+  const [mac, setMac] = useState(true);
+  useEffect(() => {
+    setMac(/Mac|iPhone|iPad/.test(navigator.platform));
+    try { setOpen(sessionStorage.getItem("ma-ai-open") === "1"); } catch {}
+    const on = (e: Event) => setOpen((e as CustomEvent<boolean>).detail);
+    window.addEventListener(AI_STATE, on);
+    return () => window.removeEventListener(AI_STATE, on);
+  }, []);
+  return (
+    <div className="flex shrink-0 items-center border-l px-2">
+      <button
+        onClick={() => window.dispatchEvent(new Event(AI_TOGGLE))}
+        aria-pressed={open}
+        title={`${open ? "Close" : "Ask AI about your data"} (${mac ? "⌘" : "Ctrl+"}I)`}
+        className={cn(
+          "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium transition-colors",
+          open ? "bg-accent text-accent-fg" : "text-accent hover:bg-accent-soft",
+        )}
+      >
+        <Sparkles className="h-3.5 w-3.5" />
+        <span className="hidden sm:inline">Ask AI</span>
+        <kbd className={cn("hidden rounded px-1 font-sans text-[10px] lg:inline", open ? "bg-white/20" : "bg-bg-muted text-fg-subtle")}>{mac ? "⌘I" : "Ctrl I"}</kbd>
+      </button>
     </div>
   );
 }

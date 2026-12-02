@@ -6,6 +6,7 @@ import { Sidebar } from "@/features/sidebar/sidebar";
 import { WorkspaceTabs } from "@/features/shell/workspace-tabs";
 import { SplitProvider } from "@/features/split/split-store";
 import { SplitArea } from "@/features/split/split-area";
+import { ChatPanel } from "@/mcp/ui/chat-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </Suspense>
         <SplitArea>{children}</SplitArea>
       </main>
+      <ChatPanel />
     </div>
     </SplitProvider>
   );

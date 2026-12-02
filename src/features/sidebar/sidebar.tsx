@@ -6,9 +6,23 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "re
 
 /** Window event asking the tree to open down to the current page. */
 const REVEAL = "ma-reveal";
+/** Until this time, tree nodes that mount (after their parent opens or the tree loads) also open themselves. */
+let revealUntil = 0;
+/** Open this node when a reveal is running: right away if mounted, or as soon as it mounts. */
+function useRevealOpen(isActive: boolean, setOpen: (o: boolean) => void) {
+  useEffect(() => {
+    if (!isActive) return;
+    if (Date.now() < revealUntil) setOpen(true);
+    const on = () => setOpen(true);
+    window.addEventListener(REVEAL, on);
+    return () => window.removeEventListener(REVEAL, on);
+  }, [isActive, setOpen]);
+}
 import {
   Activity, Braces, Columns2, Locate, Eraser, Trash2, ShieldAlert, ChevronsDownUp, Clock, Eye, Database, LogOut, Moon, MoreHorizontal, Plus, RefreshCw,
-  Search, Server, Settings, Shield, Sun, Table2, Terminal, ChevronRight, Palette, Check,
+  Search, Server, Settings, Shield, Sun, Table2, Terminal, ChevronRight, Check,
+  Bot, Sparkles,
+  ChevronsUpDown,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn, formatBytes } from "@/lib/utils";
@@ -19,6 +33,7 @@ import { Spinner } from "@/components/ui/misc";
 import { CreateDatabaseDialog } from "./create-dialogs";
 import { DangerDialog } from "@/features/danger/danger-dialog";
 import { useSplitActions } from "@/features/split/split-store";
+import { AI_TOGGLE } from "@/mcp/ui/chat-panel";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { colorOf } from "./connection-colors";
 
@@ -42,13 +57,16 @@ export function Sidebar() {
   /** Open the tree down to the page that is open, then scroll to it and flash it. */
   function reveal() {
     setFilter("");
+    revealUntil = Date.now() + 8000;
     window.dispatchEvent(new Event(REVEAL));
     let tries = 0;
     const find = () => {
       const root = treeRef.current;
       const deep = root?.querySelector<HTMLElement>("[data-current='deep']");
-      // Tree levels load lazily: wait up to ~2 s for the exact row, then fall back to its parent.
-      if (!deep && tries++ < 20) { setTimeout(find, 100); return; }
+      // Levels open one after another (connection → its databases load → database → collection):
+      // wait up to ~8 s for the exact row, then fall back to the nearest parent.
+      if (!deep && tries++ < 80) { setTimeout(find, 100); return; }
+      revealUntil = 0;
       const el = deep ?? root?.querySelector<HTMLElement>("[data-current]");
       if (!el) return;
       el.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -113,84 +131,120 @@ export function Sidebar() {
         {me.data?.connections.map((c) => <ConnectionNode key={`${c.id}-${collapseKey}`} conn={c} filter={deferredFilter} />)}
       </div>
 
-      {/* Footer: quick actions, then the signed-in user */}
-      <div className="border-t">
-        <div className="mx-2 mt-2 grid auto-cols-fr grid-flow-col gap-0.5 rounded-lg bg-bg-muted p-0.5">
-          <HeadIcon href="/queries" title="My Queries" active={pathname === "/queries"}><Braces className="h-[15px] w-[15px]" /></HeadIcon>
-          {isAdmin && <HeadIcon href="/admin/users" title="Users & roles" active={pathname.startsWith("/admin/users")}><Shield className="h-[15px] w-[15px]" /></HeadIcon>}
-          {isAdmin && <HeadIcon href="/admin/audit" title="Audit log" active={pathname.startsWith("/admin/audit")}><Clock className="h-[15px] w-[15px]" /></HeadIcon>}
-          {isAdmin && <SecurityIcon active={pathname.startsWith("/admin/security")} />}
-          {isAdmin && <HeadIcon href="/admin/connections" title="Settings" active={pathname.startsWith("/admin/connections")}><Settings className="h-[15px] w-[15px]" /></HeadIcon>}
-          <AppearanceButton />
-        </div>
-        <div className="flex items-center gap-2 px-3 pb-2.5 pt-2 text-xs">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold uppercase text-accent-fg">{(me.data?.user.name || me.data?.user.email || "?").slice(0, 1)}</div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-medium">{me.data?.user.name || me.data?.user.email}</p>
-            <p className="truncate text-[11px] text-fg-subtle">{me.data?.user.isSuperAdmin ? "Super admin" : me.data?.user.isAdmin ? "Admin" : "Member"}</p>
-          </div>
-          <button onClick={() => setConfirmOut(true)} className="rounded p-1 text-fg-muted hover:bg-bg-muted" title="Sign out"><LogOut className="h-3.5 w-3.5" /></button>
-        </div>
-      </div>
+      {/* Footer: the signed-in user; everything else lives in its menu */}
+      <UserMenu me={me.data} isAdmin={isAdmin} pathname={pathname} onSignOut={() => setConfirmOut(true)} />
       <ConfirmDialog open={confirmOut} onClose={() => setConfirmOut(false)} onConfirm={logout} title="Sign out?" message="You will need to sign in again to use MongoAdmin." confirmLabel="Sign out" />
     </aside>
   );
 }
 
-/** Footer icon button with a small styled tooltip shown above it on hover/focus. */
-function HeadIcon({ href, title, onClick, active, children }: { href?: string; title: string; onClick?: () => void; active?: boolean; children: React.ReactNode }) {
-  const cls = cn("flex h-7 w-full items-center justify-center rounded-md transition-colors", active ? "bg-panel text-accent shadow-sm" : "text-fg-muted hover:bg-panel/70 hover:text-fg");
-  const tip = (
-    <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-fg px-2 py-1 text-[11px] font-medium text-bg opacity-0 shadow-lg transition-opacity delay-150 duration-100 group-hover/tip:opacity-100 group-has-[:focus-visible]/tip:opacity-100">
-      {title}
-      <span className="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-fg" />
-    </span>
+type MenuMe = Me | undefined;
+
+/** Sidebar footer: the signed-in user; opens a menu with theme, colours, pages and sign out (like the TestSeries admin). */
+function UserMenu({ me, isAdmin, pathname, onSignOut }: { me: MenuMe; isAdmin: boolean; pathname: string; onSignOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const { dark, setDark } = useTheme();
+  const pending = useQuery({ queryKey: ["security"], queryFn: () => api<{ pending: number }>("/api/admin/security"), refetchInterval: 30_000, enabled: isAdmin }).data?.pending ?? 0;
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  // Close after navigating somewhere from the menu.
+  useEffect(() => { setOpen(false); }, [pathname]);
+
+  const name = me?.user.name || me?.user.email || "…";
+  const role = me?.user.isSuperAdmin ? "Super admin" : me?.user.isAdmin ? "Admin" : "Member";
+  const avatar = (size: string) => (
+    <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-accent font-semibold uppercase text-accent-fg", size)}>{name.slice(0, 1)}</span>
   );
+  const item = (href: string | null, icon: React.ReactNode, label: string, extra?: React.ReactNode, onClick?: () => void) => {
+    const active = href !== null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
+    const cls = cn("flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[12.5px] transition-colors", active ? "bg-accent-soft font-medium text-accent" : "text-fg-muted hover:bg-bg-muted hover:text-fg");
+    return href ? (
+      <Link key={label} href={href} className={cls}>{icon}<span className="flex-1">{label}</span>{extra}</Link>
+    ) : (
+      <button key={label} onClick={() => { setOpen(false); onClick?.(); }} className={cls}>{icon}<span className="flex-1">{label}</span>{extra}</button>
+    );
+  };
+  const ic = "h-3.5 w-3.5 shrink-0";
+
   return (
-    <div className="group/tip relative flex min-w-0 flex-1">
-      {href ? <Link href={href} aria-label={title} className={cls}>{children}</Link> : <button aria-label={title} onClick={onClick} className={cls}>{children}</button>}
-      {tip}
+    <div ref={ref} className="relative border-t p-2">
+      {open && (
+        <div className="ma-pop absolute bottom-full left-2 right-2 z-50 mb-1.5 overflow-hidden rounded-lg border bg-panel shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
+          <div className="flex items-center gap-2.5 px-3 py-2.5">
+            {avatar("h-8 w-8 text-[12px]")}
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="truncate text-[13px] font-medium">{me?.user.name || role}</p>
+              <p className="truncate text-[11.5px] text-fg-subtle">{me?.user.email} · {role}</p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 border-t px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] text-fg-muted">Theme</span>
+              <div className="flex items-center rounded-md bg-bg-muted p-0.5" role="radiogroup" aria-label="Theme">
+                {([[false, "Light", Sun], [true, "Dark", Moon]] as const).map(([d, label, Icon]) => (
+                  <button key={label} role="radio" aria-checked={dark === d} onClick={() => setDark(d)} className={cn("flex h-6 items-center gap-1 rounded px-2 text-[11.5px] transition-colors", dark === d ? "bg-panel text-fg shadow-sm" : "text-fg-subtle hover:text-fg")}>
+                    <Icon className="h-3 w-3" />{label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <span className="mb-1.5 block text-[12px] text-fg-muted">Colour</span>
+              <AccentSwatches />
+            </div>
+          </div>
+
+          <div className="border-t p-1">
+            {item(null, <Sparkles className={ic} />, "Ask AI", <kbd className="text-[10px] text-fg-subtle">chat</kbd>, () => window.dispatchEvent(new Event(AI_TOGGLE)))}
+            {item("/queries", <Braces className={ic} />, "My Queries")}
+            {item("/ai", <Bot className={ic} />, "AI models & MCP")}
+          </div>
+          {isAdmin && (
+            <div className="border-t p-1">
+              {item("/admin/users", <Shield className={ic} />, "Users & roles")}
+              {item("/admin/audit", <Clock className={ic} />, "Audit log")}
+              {item("/admin/security", <ShieldAlert className={ic} />, "Security & approvals", pending > 0 ? <span className="rounded-full bg-danger px-1.5 text-[10px] font-bold text-white">{pending > 9 ? "9+" : pending}</span> : undefined)}
+              {item("/admin/connections", <Settings className={ic} />, "Connections")}
+            </div>
+          )}
+          <div className="border-t p-1">
+            <button onClick={() => { setOpen(false); onSignOut(); }} className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-[12.5px] text-fg-muted transition-colors hover:bg-danger-soft hover:text-danger">
+              <LogOut className={ic} />Sign out
+            </button>
+          </div>
+        </div>
+      )}
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-bg-muted", open && "bg-bg-muted")}>
+        <span className="relative">
+          {avatar("h-7 w-7 text-[11px]")}
+          {isAdmin && pending > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-sidebar bg-danger" title={`${pending} waiting for approval`} />}
+        </span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate text-[13px] font-medium">{name}</span>
+          <span className="block truncate text-[11px] text-fg-subtle">{role}</span>
+        </span>
+        <ChevronsUpDown className="h-4 w-4 shrink-0 text-fg-subtle" />
+      </button>
     </div>
   );
 }
 
-/** Security & approvals, with a count of requests waiting for an admin. */
-function SecurityIcon({ active }: { active: boolean }) {
-  const q = useQuery({ queryKey: ["security"], queryFn: () => api<{ pending: number }>("/api/admin/security"), refetchInterval: 30_000 });
-  const n = q.data?.pending ?? 0;
-  return (
-    <HeadIcon href="/admin/security" title={n ? `Security · ${n} waiting` : "Security & approvals"} active={active}>
-      <span className="relative">
-        <ShieldAlert className="h-[15px] w-[15px]" />
-        {n > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-danger px-0.5 text-[9px] font-bold leading-none text-white">{n > 9 ? "9+" : n}</span>}
-      </span>
-    </HeadIcon>
-  );
-}
-
-/** Appearance popover: light/dark mode and the app's accent colour. */
-function AppearanceButton() {
-  const { dark, setDark, accent, setAccent } = useTheme();
-  const [open, setOpen] = useState(false);
+/** App accent colour: presets plus a custom colour (picker or hex). */
+function AccentSwatches() {
+  const { dark, accent, setAccent } = useTheme();
   const isCustom = accent.startsWith("#");
   const [customOpen, setCustomOpen] = useState(false);
   const [hex, setHex] = useState(isCustom ? accent : "");
   return (
-    <div className="relative flex min-w-0">
-      <HeadIcon title="Appearance" onClick={() => setOpen((o) => !o)} active={open}><Palette className="h-[15px] w-[15px]" /></HeadIcon>
-      {open && (
-        <>
-          <span className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="ma-pop absolute bottom-full right-0 z-50 mb-2 w-60 rounded-lg border bg-panel p-3 shadow-xl">
-            <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-fg-subtle">Mode</p>
-            <div className="mb-3 grid grid-cols-2 gap-0.5 rounded-md bg-bg-muted p-0.5">
-              {([[false, "Light", <Sun key="s" className="h-3.5 w-3.5" />], [true, "Dark", <Moon key="m" className="h-3.5 w-3.5" />]] as const).map(([d, label, icon]) => (
-                <button key={label} onClick={() => setDark(d)} className={cn("flex h-7 items-center justify-center gap-1.5 rounded text-[12px] transition-colors", dark === d ? "bg-panel font-medium text-fg shadow-sm" : "text-fg-muted hover:text-fg")}>
-                  {icon}{label}
-                </button>
-              ))}
-            </div>
-            <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-fg-subtle">Theme colour</p>
+    <>
             <div className="grid grid-cols-5 gap-2">
               {(Object.entries(ACCENTS) as [AccentKey, (typeof ACCENTS)[AccentKey]][]).map(([k, c]) => (
                 <button
@@ -232,11 +286,7 @@ function AppearanceButton() {
                 />
               </div>
             )}
-            <p className="mt-2.5 text-[11px] text-fg-subtle">Saved in this browser. Connection colours stay as set per connection.</p>
-          </div>
-        </>
-      )}
-    </div>
+    </>
   );
 }
 
@@ -288,11 +338,7 @@ function ConnectionNode({ conn, filter }: { conn: Me["connections"][number]; fil
   const qc = useQueryClient();
   const [createDb, setCreateDb] = useState(false);
   const color = colorOf(conn.color);
-  useEffect(() => {
-    const on = () => { if (active) setOpen(true); };
-    window.addEventListener(REVEAL, on);
-    return () => window.removeEventListener(REVEAL, on);
-  }, [active]);
+  useRevealOpen(active, setOpen);
 
   const nameMatch = conn.name.toLowerCase().includes(filter);
   const dbs = useMemo(() => {
@@ -352,11 +398,7 @@ const DbNode = memo(function DbNode({ cid, db, forceOpen, activeDb, activeColl }
     return cur ? [...head, cur] : head;
   }, [db.collections, limit, activeName]);
   const router = useRouter();
-  useEffect(() => {
-    const on = () => { if (isActive) setOpen(true); };
-    window.addEventListener(REVEAL, on);
-    return () => window.removeEventListener(REVEAL, on);
-  }, [isActive]);
+  useRevealOpen(isActive, setOpen);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["tree", cid] });
     void qc.invalidateQueries({ queryKey: ["dbstats", cid, db.name] });

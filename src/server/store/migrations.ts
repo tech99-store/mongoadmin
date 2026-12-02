@@ -109,4 +109,34 @@ export const migrations: { version: number; sql: string }[] = [
     version: 3,
     sql: `ALTER TABLE danger_requests ADD COLUMN coll TEXT;`,
   },
+  {
+    version: 4,
+    sql: `
+      -- AI: which models may see each connection. off | local (own/self-hosted models only) | any.
+      ALTER TABLE connections ADD COLUMN ai_policy TEXT NOT NULL DEFAULT 'any';
+      UPDATE connections SET ai_policy = 'local' WHERE environment = 'production';
+
+      -- Chat model providers (keys encrypted). kind: anthropic | openai (any OpenAI-compatible API).
+      CREATE TABLE ai_providers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('anthropic','openai')),
+        base_url TEXT NOT NULL,
+        model TEXT NOT NULL,
+        key_encrypted TEXT,
+        local INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+
+      -- Personal access tokens for MCP clients (only the SHA-256 is stored).
+      CREATE TABLE ai_tokens (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER
+      );
+    `,
+  },
 ];
