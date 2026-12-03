@@ -64,6 +64,29 @@ npx @tech99-store/mongoadmin --host 0.0.0.0 --port 3000 --data-dir /var/lib/mong
 
 Put it behind HTTPS (Nginx, Caddy, Traefik, Coolify…). Session cookies are `Secure` when not running on localhost.
 
+### Docker Compose / Coolify
+
+```yaml
+services:
+  mongoadmin:
+    image: node:22-alpine
+    command: ["sh", "-c", "exec npx -y @tech99-store/mongoadmin@${MONGOADMIN_VERSION:-latest} --host 0.0.0.0 --port 3000 --data-dir /data"]
+    environment:
+      - MONGOADMIN_VERSION=${MONGOADMIN_VERSION:-latest}   # e.g. 0.1.2; change it and redeploy to upgrade
+      - MONGOADMIN_ADMIN_EMAIL=you@company.com
+      - MONGOADMIN_ADMIN_PASSWORD=${MONGOADMIN_ADMIN_PASSWORD}
+      - MONGOADMIN_SECRET=${MONGOADMIN_SECRET}
+      - MONGOADMIN_MONGODB_URL=${MONGOADMIN_MONGODB_URL}   # shows this database right after sign-in
+    volumes:
+      - mongoadmin-data:/data
+    ports:
+      - "3000:3000"
+volumes:
+  mongoadmin-data:
+```
+
+To upgrade, set `MONGOADMIN_VERSION` to the new version (or leave `latest`) and redeploy. Users, connections and the audit log stay in the volume.
+
 > **Keep `MONGOADMIN_SECRET` stable.** It encrypts saved connection strings and signs sessions. If you change it, saved connections can no longer be decrypted.
 
 ## Configuration
