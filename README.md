@@ -32,51 +32,41 @@ MongoAdmin runs **once on your server** and everyone uses it in the browser:
 - ✨ **Ask AI about your data** — a chat that reads with your permissions, and an **MCP server** so Claude, Cursor and VS Code can query your databases. Use your own key, Ollama or a model on your own server, so production data never leaves your servers.
 - 📦 **One process, nothing else to install.** Its own data (users, roles, connections, audit log) lives in a small SQLite file next to it.
 
-## Quick start
+## Setup
 
-Requires **Node.js 22.13 or newer** and a MongoDB you can reach.
+You need **one thing**: a MongoDB URL. Everything else has a safe default.
+
+### 1. On your laptop
 
 ```bash
-npx @tech99-store/mongoadmin
+MONGOADMIN_MONGODB_URL="mongodb://localhost:27017" npx @tech99-store/mongoadmin
 ```
 
-On the first run it creates a super admin and prints the login:
+It prints the address and, on the first run, the admin login:
 
 ```
-  MongoAdmin 0.1.0 is running at http://127.0.0.1:3000
-  Data directory: /your/folder/mongoadmin-data
-
+  MongoAdmin is running at http://127.0.0.1:3000
   First run — super admin created:
     email:    admin@mongoadmin.local
     password: <random>
 ```
 
-Open the URL, sign in, add a connection (`mongodb://…` or `mongodb+srv://…`), and you are in.
+Open it, sign in, and your database is already there. (Requires **Node.js 22.13+**.)
 
-### Run it on a server
+### 2. On a server — Docker Compose, Coolify, Portainer, Dokploy…
 
-```bash
-MONGOADMIN_ADMIN_EMAIL=you@company.com \
-MONGOADMIN_ADMIN_PASSWORD='a-long-password' \
-MONGOADMIN_SECRET="$(openssl rand -hex 32)" \
-npx @tech99-store/mongoadmin --host 0.0.0.0 --port 3000 --data-dir /var/lib/mongoadmin
-```
-
-Put it behind HTTPS (Nginx, Caddy, Traefik, Coolify…). Session cookies are `Secure` when not running on localhost.
-
-### Docker Compose / Coolify
+Copy this, set the variables, deploy:
 
 ```yaml
 services:
   mongoadmin:
     image: node:22-alpine
-    command: ["sh", "-c", "exec npx -y \"@tech99-store/mongoadmin@${MONGOADMIN_VERSION:-*}\" --host 0.0.0.0 --port 3000 --data-dir /data"]
+    command: ["sh", "-c", "exec npx -y \"@tech99-store/mongoadmin@${MONGOADMIN_VERSION:-*}\""]
     environment:
-      - MONGOADMIN_VERSION=${MONGOADMIN_VERSION:-*}   # * = latest, or a fixed version like 0.1.2
-      - MONGOADMIN_ADMIN_EMAIL=you@company.com
+      - MONGOADMIN_VERSION=${MONGOADMIN_VERSION:-*}
+      - MONGOADMIN_MONGODB_URL=${MONGOADMIN_MONGODB_URL}
+      - MONGOADMIN_ADMIN_EMAIL=${MONGOADMIN_ADMIN_EMAIL}
       - MONGOADMIN_ADMIN_PASSWORD=${MONGOADMIN_ADMIN_PASSWORD}
-      - MONGOADMIN_SECRET=${MONGOADMIN_SECRET}
-      - MONGOADMIN_MONGODB_URL=${MONGOADMIN_MONGODB_URL}   # shows this database right after sign-in
     volumes:
       - mongoadmin-data:/data
     ports:
@@ -85,27 +75,35 @@ volumes:
   mongoadmin-data:
 ```
 
-`MONGOADMIN_VERSION=*` always runs the newest release on each redeploy. Put a version such as `0.1.2` to pin it. Users, connections and the audit log stay in the volume.
+Inside Docker it listens on `0.0.0.0:3000` and keeps its data in `/data` by itself, so no flags are needed.
+Put it behind HTTPS (Coolify, Traefik, Caddy, Nginx…).
 
-> **Keep `MONGOADMIN_SECRET` stable.** It encrypts saved connection strings and signs sessions. If you change it, saved connections can no longer be decrypted.
+**Coolify:** New Resource → Docker Compose → paste the file above → fill in the variables on the
+*Environment Variables* tab → set a domain on port 3000 → Deploy. For the URL, copy your database's
+**Mongo URL (internal)**; Coolify's shared network lets Mongo Admin reach it.
 
-## Configuration
+### 3. Environment variables
 
-| Option | Env variable | Default | What it does |
+| Variable | Needed? | Example | What it does |
 |---|---|---|---|
-| `--port`, `-p` | `PORT` | `3000` | Port to listen on |
-| `--host` | `HOST` | `127.0.0.1` | Bind address. Use `0.0.0.0` on a server |
-| `--data-dir`, `-d` | `MONGOADMIN_DATA_DIR` | `./mongoadmin-data` | Where users, roles, connections and the audit log are stored |
-| | `MONGOADMIN_ADMIN_EMAIL` | generated | Super admin email |
-| | `MONGOADMIN_ADMIN_PASSWORD` | generated | Super admin password (min 8 chars). Re-applied on every start |
-| | `MONGOADMIN_SECRET` | generated | 32+ random characters. Encrypts saved connections and signs sessions |
-| | `MONGOADMIN_MONGODB_URL` | — | Optional. A MongoDB URL that is added as a connection on every start, so the database shows right after sign-in (like mongo-express's `ME_CONFIG_MONGODB_URL`) |
-| | `MONGOADMIN_MONGODB_NAME` | `Default` | Name for that connection |
-| | `MONGOADMIN_MONGODB_ENV` | `production` | `production`, `staging` or `development` (production keeps AI on "Local models only") |
-| | `MONGOADMIN_SESSION_HOURS` | `12` | How long a login lasts |
-| | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | — | Optional. Only needed for email one-time codes |
+| `MONGOADMIN_MONGODB_URL` | **Yes** (to see a DB right away) | `mongodb://user:pass@mongo:27017/?authSource=admin` | Database added on every start. Also read from `MONGODB_URL`, `MONGODB_URI`, `MONGO_URL` or `ME_CONFIG_MONGODB_URL`. If it changes, the same connection is updated. |
+| `MONGOADMIN_ADMIN_EMAIL` | Recommended | `admin@company.com` | Super admin login. Default `admin@mongoadmin.local`. |
+| `MONGOADMIN_ADMIN_PASSWORD` | Recommended | a long random password | Super admin password (8+ chars). Re-applied on every start, so changing it here resets it. If empty, one is generated and printed on first run. |
+| `MONGOADMIN_VERSION` | No | `*` or `0.1.2` | Docker only. `*` = newest release on every redeploy. A number pins that version. |
+| `MONGOADMIN_MONGODB_NAME` | No | `Production` | Name of that connection in the sidebar. Default `Default`. |
+| `MONGOADMIN_MONGODB_ENV` | No | `production` / `staging` / `development` | Colour label and AI rule. Production keeps AI on "Local models only". Default `production`. |
+| `MONGOADMIN_SECRET` | No | 64 random hex chars | Encrypts saved connections. Generated and saved in the data folder if empty. **If you set it, never change it.** |
+| `PORT` / `HOST` | No | `3000` / `0.0.0.0` | Default `3000`; host `127.0.0.1` on a laptop, `0.0.0.0` in Docker. |
+| `MONGOADMIN_DATA_DIR` | No | `/data` | Where users, connections and the audit log live. Default `./mongoadmin-data`, `/data` in Docker. |
+| `MONGOADMIN_SESSION_HOURS` | No | `12` | How long a login lasts. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | No | | Only for email one-time codes. |
 
-If the admin email, password or secret are not set, they are generated on first run and saved (owner-only permissions) in `<data-dir>/bootstrap.json`.
+### 4. Upgrade
+
+- **Docker / Coolify:** leave `MONGOADMIN_VERSION=*` and press **Redeploy**, or set it to a version (e.g. `0.1.3`) and redeploy.
+- **npx:** `npx @tech99-store/mongoadmin@latest`.
+
+Users, roles, connections and the audit log stay in the data folder / volume.
 
 ## Roles
 

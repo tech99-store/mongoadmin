@@ -43,13 +43,15 @@ Usage: npx ${pkg.name} [options]
 
 Options:
   -p, --port <n>        Port (default 3000, or $PORT)
-      --host <addr>     Bind address (default 127.0.0.1, or $HOST; use 0.0.0.0 on a server)
+      --host <addr>     Bind address (default 127.0.0.1, 0.0.0.0 inside Docker, or $HOST)
   -d, --data-dir <dir>  Where users, roles, connections and audit log are stored
-                        (default ./mongoadmin-data, or $MONGOADMIN_DATA_DIR)
+                        (default ./mongoadmin-data, /data inside Docker, or $MONGOADMIN_DATA_DIR)
   -v, --version         Print version
   -h, --help            Show this help
 
-Environment:
+Environment (all optional):
+  MONGOADMIN_MONGODB_URL     Database shown right after sign-in (also reads MONGODB_URL,
+                             MONGODB_URI, MONGO_URL, ME_CONFIG_MONGODB_URL)
   MONGOADMIN_ADMIN_EMAIL     Super admin email
   MONGOADMIN_ADMIN_PASSWORD  Super admin password (min 8 chars)
   MONGOADMIN_SECRET          32+ random chars; encrypts saved connections. Keep it stable.
@@ -57,9 +59,14 @@ Environment:
   process.exit(0);
 }
 
+// Inside Docker / Podman: listen on all interfaces and keep data in /data, so no flags are needed.
+const inContainer = fs.existsSync("/.dockerenv") || fs.existsSync("/run/.containerenv");
 const port = Number(args.port ?? process.env.PORT ?? 3000);
-const host = args.host ?? process.env.HOST ?? "127.0.0.1";
-const dataDir = path.resolve(args["data-dir"] ?? process.env.MONGOADMIN_DATA_DIR ?? "./mongoadmin-data");
+const host = args.host ?? process.env.HOST ?? (inContainer ? "0.0.0.0" : "127.0.0.1");
+const dataDir = path.resolve(args["data-dir"] ?? process.env.MONGOADMIN_DATA_DIR ?? (inContainer ? "/data" : "./mongoadmin-data"));
+
+// Common names for the database URL also work (same idea as mongo-express's ME_CONFIG_MONGODB_URL).
+process.env.MONGOADMIN_MONGODB_URL ||= process.env.MONGODB_URL || process.env.MONGODB_URI || process.env.MONGO_URL || process.env.ME_CONFIG_MONGODB_URL || "";
 fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 
 // ---- First-run bootstrap: generate missing secrets and persist them privately. ----
