@@ -4,12 +4,12 @@
 
 **A self-hosted MongoDB admin you can share with your team — Compass-style UI, real users and roles, one command to run.**
 
-[![npm](https://img.shields.io/npm/v/@tech99-store/mongoadmin?color=0f766e)](https://www.npmjs.com/package/@tech99-store/mongoadmin)
+[![npm](https://img.shields.io/npm/v/mongo-my-admin?color=0f766e)](https://www.npmjs.com/package/mongo-my-admin)
 [![license](https://img.shields.io/badge/license-MIT-0f766e)](LICENSE)
 [![node](https://img.shields.io/badge/node-%E2%89%A5%2022.13-0f766e)](https://nodejs.org)
 
 ```bash
-npx @tech99-store/mongoadmin
+npx mongo-my-admin
 ```
 
 ![MongoAdmin — documents view](https://raw.githubusercontent.com/tech99-store/mongoadmin/main/docs/screenshots/documents.jpg)
@@ -39,7 +39,7 @@ You need **one thing**: a MongoDB URL. Everything else has a safe default.
 ### 1. On your laptop
 
 ```bash
-MONGOADMIN_MONGODB_URL="mongodb://localhost:27017" npx @tech99-store/mongoadmin
+MONGOADMIN_MONGODB_URL="mongodb://localhost:27017" npx mongo-my-admin
 ```
 
 It prints the address and, on the first run, the admin login:
@@ -61,7 +61,7 @@ Copy this, set the variables, deploy:
 services:
   mongoadmin:
     image: node:22-alpine
-    command: ["sh", "-c", "exec npx -y \"@tech99-store/mongoadmin@${MONGOADMIN_VERSION:-*}\""]
+    command: ["sh", "-c", "exec npx -y \"mongo-my-admin@${MONGOADMIN_VERSION:-*}\""]
     environment:
       - MONGOADMIN_VERSION=${MONGOADMIN_VERSION:-*}
       - MONGOADMIN_MONGODB_URL=${MONGOADMIN_MONGODB_URL}
@@ -101,7 +101,7 @@ Put it behind HTTPS (Coolify, Traefik, Caddy, Nginx…).
 ### 4. Upgrade
 
 - **Docker / Coolify:** leave `MONGOADMIN_VERSION=*` and press **Redeploy**, or set it to a version (e.g. `0.1.3`) and redeploy.
-- **npx:** `npx @tech99-store/mongoadmin@latest`.
+- **npx:** `npx mongo-my-admin@latest`.
 
 Users, roles, connections and the audit log stay in the data folder / volume.
 

@@ -1,5 +1,5 @@
 {
-  "name": "@tech99-store/mongoadmin",
+  "name": "mongo-my-admin",
   "version": "0.1.4",
   "scripts": {
     "dev": "next dev --turbopack",
@@ -50,11 +50,12 @@
     "tailwindcss": "^4",
     "typescript": "^5"
   },
-  "description": "Self-hosted MongoDB admin with a Compass-style UI, users and per-database roles. One command: npx @tech99-store/mongoadmin",
+  "description": "Self-hosted MongoDB admin with a Compass-style UI, users and per-database roles. One command: npx mongo-my-admin",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "mongoadmin": "bin/mongoadmin.mjs"
+    "mongoadmin": "bin/mongoadmin.mjs",
+    "mongo-my-admin": "bin/mongoadmin.mjs"
   },
   "engines": {
     "node": ">=22.13"
